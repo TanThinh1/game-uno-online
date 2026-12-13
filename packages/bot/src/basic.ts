@@ -2,7 +2,8 @@ import type { LegalAction, PlayerAction, PlayerView } from "@gamebai/core";
 import { COLORS, type Card, type CardColor } from "@gamebai/shared-types";
 
 /**
- * Bot chơi bài. Luồng 3 làm mức Dễ và Thường; luồng 4 làm mức Khó.
+ * Bot chơi bài. Mức Dễ và Thường dùng luật kinh nghiệm ở file này; mức Khó (hard.ts) dùng
+ * mô phỏng Monte Carlo với chính bot Thường làm người chơi giả lập.
  * Bot chỉ nhận góc nhìn của chính nó (PlayerView), không bao giờ thấy bài người khác,
  * và chỉ chọn trong danh sách hành động hợp lệ do core trả về.
  */
@@ -28,13 +29,14 @@ export function botThinkDelayMs(random: () => number = Math.random): number {
 }
 
 /** Xác suất theo mức (đặc tả mục 15: bot bắt lỗi với xác suất theo mức khó). */
-const PROFILE = {
+export const PROFILE = {
   de: { forgetCall: 0.3, catchChance: 0.25, challengeChance: 0, playDrawn: 0.5 },
   thuong: { forgetCall: 0, catchChance: 0.6, challengeChance: 0.25, playDrawn: 1 },
   kho: { forgetCall: 0, catchChance: 0.9, challengeChance: 0.35, playDrawn: 1 },
 } as const;
 
-export function createBot(level: BotLevel, random: () => number = Math.random): Bot {
+/** Bot luật kinh nghiệm (Dễ, Thường; "kho" ở đây chỉ là hồ sơ xác suất, dùng làm nền cho bot Khó). */
+export function createBasicBot(level: BotLevel, random: () => number = Math.random): Bot {
   const p = PROFILE[level];
   return {
     level,
@@ -98,7 +100,7 @@ function handCount(view: PlayerView, seat: number) {
 }
 
 /** Bỏ các cờ gợi ý (needsColor, bluff) để còn lại hành động gửi được cho core. */
-function strip(a: LegalAction): PlayerAction {
+export function strip(a: LegalAction): PlayerAction {
   const rest: Partial<LegalAction> = { ...a };
   delete rest.needsColor;
   delete rest.bluff;
@@ -148,7 +150,7 @@ function scoreCard(card: Card, nextIsClose: boolean, colorCount: Record<CardColo
   return score;
 }
 
-function countColors(hand: readonly Card[], exceptId?: number) {
+export function countColors(hand: readonly Card[], exceptId?: number) {
   const count = { tim: 0, cam: 0, ngoc: 0, hong: 0 } as Record<CardColor, number>;
   for (const c of hand) if (c.type !== "wild" && c.id !== exceptId) count[c.color]++;
   return count;

@@ -38,21 +38,21 @@ Sau khi gắn xong bộ nghe tin, client gửi `sync` để nhận lại toàn b
 `room.send(type, payload)`, `type` là một trong `CLIENT_INTENT_TYPES` (`shared-types/protocol.ts`).
 Server không tin ghế client tự khai: ghế lấy từ phiên kết nối.
 
-| type                         | payload                       | Ai, khi nào                            |
-| ---------------------------- | ----------------------------- | -------------------------------------- |
-| `ready`                      | `{ ready: boolean }`          | Ở sảnh                                 |
-| `setRules`                   | `{ rules: Partial<RuleSet> }` | Chủ phòng, ở sảnh                      |
-| `start`                      | `{}`                          | Chủ phòng: bắt đầu trận hoặc ván kế    |
-| `play`                       | `{ cardId, chosenColor? }`    | Đến lượt                               |
-| `draw`, `pass`               | `{}`                          | Đến lượt                               |
-| `callLastCard`               | `{}`                          | Bất kỳ lúc nào (không tác dụng thì bỏ) |
-| `catchLastCard`              | `{ targetSeat }`              | Trong cửa sổ bắt lỗi                   |
-| `challenge`, `acceptPenalty` | `{}`                          | Người bị ĐM4 hoặc phạt dồn             |
-| `swapWith`                   | `{ targetSeat }`              | Sau khi đánh lá 7 (luật 7-0)           |
-| `jumpIn`                     | `{ cardId, chosenColor? }`    | Ngoài lượt (luật đánh chặn)            |
-| `setBots`                    | `{ count, level? }`           | Chủ phòng, ở sảnh; `level` de/thuong   |
-| `resume`                     | `{}`                          | Lấy lại quyền khi máy đang đánh thay   |
-| `sync`                       | `{}`                          | Xin lại toàn bộ trạng thái             |
+| type                         | payload                       | Ai, khi nào                              |
+| ---------------------------- | ----------------------------- | ---------------------------------------- |
+| `ready`                      | `{ ready: boolean }`          | Ở sảnh                                   |
+| `setRules`                   | `{ rules: Partial<RuleSet> }` | Chủ phòng, ở sảnh                        |
+| `start`                      | `{}`                          | Chủ phòng: bắt đầu trận hoặc ván kế      |
+| `play`                       | `{ cardId, chosenColor? }`    | Đến lượt                                 |
+| `draw`, `pass`               | `{}`                          | Đến lượt                                 |
+| `callLastCard`               | `{}`                          | Bất kỳ lúc nào (không tác dụng thì bỏ)   |
+| `catchLastCard`              | `{ targetSeat }`              | Trong cửa sổ bắt lỗi                     |
+| `challenge`, `acceptPenalty` | `{}`                          | Người bị ĐM4 hoặc phạt dồn               |
+| `swapWith`                   | `{ targetSeat }`              | Sau khi đánh lá 7 (luật 7-0)             |
+| `jumpIn`                     | `{ cardId, chosenColor? }`    | Ngoài lượt (luật đánh chặn)              |
+| `setBots`                    | `{ count, level? }`           | Chủ phòng, ở sảnh; `level` de/thuong/kho |
+| `resume`                     | `{}`                          | Lấy lại quyền khi máy đang đánh thay     |
+| `sync`                       | `{}`                          | Xin lại toàn bộ trạng thái               |
 
 ## Server gửi xuống
 
