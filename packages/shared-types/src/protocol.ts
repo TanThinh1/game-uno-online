@@ -8,7 +8,8 @@ import type { RuleSet } from "./cards.js";
 export type ClientIntent =
   | { t: "ready"; ready: boolean }
   | { t: "setRules"; rules: Partial<RuleSet> }
-  | { t: "setBots"; count: number }
+  | { t: "setBots"; count: number; level?: "de" | "thuong" }
+  | { t: "resume" }
   | { t: "start" }
   | { t: "play"; cardId: number; chosenColor?: CardColor }
   | { t: "draw" }
@@ -26,6 +27,7 @@ export const CLIENT_INTENT_TYPES = [
   "ready",
   "setRules",
   "setBots",
+  "resume",
   "start",
   "play",
   "draw",

@@ -1,0 +1,427 @@
+import { Container, Graphics, Text, type Application, type TextStyleOptions } from "pixi.js";
+import type { GameEvent, LegalAction } from "@gamebai/core";
+import type { LobbyInfo, SeatSnapshot } from "@gamebai/server/protocol";
+import { BRAND, COLOR_META } from "@gamebai/shared-types";
+import { createCardSprite } from "./cardSprite";
+import { hexToNumber } from "./cards";
+import { tableMetrics, type TableMetrics } from "./layout";
+
+export interface SceneCallbacks {
+  /** Người chơi chạm lần hai vào lá đang chọn: muốn đánh lá này. */
+  onPlayCard(cardId: number): void;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface Tween {
+  obj: Container;
+  from: Point & { rotation: number; scale: number; alpha: number };
+  to: Point & { rotation: number; scale: number; alpha: number };
+  delay: number;
+  duration: number;
+  elapsed: number;
+  onDone?: () => void;
+}
+
+const BG = 0x1b1640;
+const FELT = 0x251d57;
+const TEXT_STYLE: TextStyleOptions = {
+  fontFamily: "system-ui, sans-serif",
+  fill: 0xf5f3ff,
+  fontSize: 13,
+};
+
+const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+
+/**
+ * Bàn chơi vẽ bằng PixiJS. Lớp này không giữ luật: chỉ vẽ góc nhìn server gửi
+ * và chạy hoạt ảnh cho các sự kiện công khai (đánh, rút, hô, bắt lỗi).
+ */
+export class TableScene {
+  private readonly table = new Container();
+  private readonly fx = new Container();
+  private readonly timerRing = new Graphics();
+  private snap: SeatSnapshot | null = null;
+  private lobby: LobbyInfo | null = null;
+  private skew = 0;
+  private selected: number | null = null;
+  private m: TableMetrics;
+  private seatPos = new Map<number, Point>();
+  private handPos = new Map<number, Point & { rotation: number }>();
+  private pilePos: Point = { x: 0, y: 0 };
+  private discardPos: Point = { x: 0, y: 0 };
+  private tweens: Tween[] = [];
+
+  constructor(
+    private readonly app: Application,
+    private readonly cb: SceneCallbacks,
+  ) {
+    this.m = tableMetrics(app.screen.width, app.screen.height);
+    app.stage.addChild(this.table, this.timerRing, this.fx);
+    app.ticker.add(this.onTick);
+    app.renderer.on("resize", this.onResize);
+  }
+
+  private readonly onTick = (t: { deltaMS: number }) => this.tick(t.deltaMS);
+  private readonly onResize = () => this.render();
+
+  setState(snap: SeatSnapshot | null, lobby: LobbyInfo | null, skew: number) {
+    if (snap?.view.seat !== this.snap?.view.seat) this.selected = null;
+    this.snap = snap;
+    this.lobby = lobby;
+    this.skew = skew;
+    if (this.selected !== null && !snap?.view.hand.some((c) => c.id === this.selected)) {
+      this.selected = null;
+    }
+    this.render();
+  }
+
+  /** Lá đánh được ngay bây giờ (đến lượt hoặc đánh chặn). */
+  private playable(): Map<number, LegalAction> {
+    const out = new Map<number, LegalAction>();
+    for (const a of this.snap?.legal ?? []) {
+      if (a.type === "play" || a.type === "jumpIn") out.set(a.cardId, a);
+    }
+    return out;
+  }
+
+  private render() {
+    this.m = tableMetrics(this.app.screen.width, this.app.screen.height);
+    for (const child of this.table.removeChildren()) child.destroy({ children: true });
+    this.seatPos.clear();
+    this.handPos.clear();
+    const { width: W, height: H } = this.m;
+
+    const bg = new Graphics().rect(0, 0, W, H).fill(BG);
+    bg.ellipse(W / 2, this.m.centerY, W * 0.48, this.m.cardH * 1.25).fill(FELT);
+    this.table.addChild(bg);
+    if (!this.snap) return;
+
+    this.renderOpponents();
+    this.renderCenter();
+    this.renderHand();
+  }
+
+  private name(seat: number) {
+    return this.lobby?.players[seat]?.name ?? `Ghế ${seat + 1}`;
+  }
+
+  /** Đối thủ xếp theo vòng cung phía trên, theo thứ tự ghế sau mình. */
+  private renderOpponents() {
+    const view = this.snap!.view;
+    const n = view.players.length;
+    const others = Array.from({ length: n - 1 }, (_, i) => (view.seat + 1 + i) % n);
+    const { width: W, cardH, centerY } = this.m;
+    const bottom = centerY - cardH / 2 - 56;
+    const top = 58;
+    const rx = W / 2 - 46;
+    const ry = Math.max(30, bottom - top);
+    const spread = others.length > 1 ? 0.3 : 0;
+    others.forEach((seat, i) => {
+      const t = others.length === 1 ? 0.5 : i / (others.length - 1);
+      const angle = Math.PI + spread + t * (Math.PI - 2 * spread);
+      const x = W / 2 + Math.cos(angle) * rx;
+      const y = bottom + Math.sin(angle) * ry;
+      this.seatPos.set(seat, { x, y });
+      this.renderSeat(seat, x, y);
+    });
+    this.seatPos.set(view.seat, { x: W / 2, y: this.m.handY });
+  }
+
+  private renderSeat(seat: number, x: number, y: number) {
+    const view = this.snap!.view;
+    const player = this.lobby?.players[seat];
+    const count = view.players[seat]?.handCount ?? 0;
+    const c = new Container();
+    c.position.set(x, y);
+    if (player && !player.connected && !player.bot) c.alpha = 0.5;
+
+    const g = new Graphics();
+    if (view.current === seat && view.phase === "playing") {
+      g.circle(0, 0, 33).fill({ color: 0xffd166, alpha: 0.18 });
+    }
+    g.circle(0, 0, 26)
+      .fill(player?.bot ? 0x3d3470 : 0x4b3fa3)
+      .stroke({ width: 2, color: 0xffffff });
+    c.addChild(g);
+
+    const initial = new Text({
+      text: (this.name(seat).replace(/^Máy\s+/, "")[0] ?? "?").toUpperCase(),
+      style: { ...TEXT_STYLE, fontSize: 20, fontWeight: "700" },
+    });
+    initial.anchor.set(0.5);
+    c.addChild(initial);
+
+    const badge = new Graphics().circle(22, -20, 12).fill(count === 1 ? 0xe0457b : 0x111111);
+    c.addChild(badge);
+    const countText = new Text({
+      text: String(count),
+      style: { ...TEXT_STYLE, fontSize: 12, fontWeight: "700" },
+    });
+    countText.anchor.set(0.5);
+    countText.position.set(22, -20);
+    c.addChild(countText);
+
+    const tags: string[] = [];
+    if (player?.autoplay) tags.push("Máy đánh thay");
+    else if (player && !player.connected) tags.push("Mất kết nối");
+    const label = new Text({
+      text: this.name(seat) + (tags.length ? `\n${tags.join(" · ")}` : ""),
+      style: { ...TEXT_STYLE, fontSize: 12, align: "center" },
+    });
+    label.anchor.set(0.5, 0);
+    label.position.set(0, 31);
+    c.addChild(label);
+
+    const w = view.lastCardWindow;
+    if (count === 1 && w?.seat === seat && w.called) {
+      const tag = new Text({
+        text: BRAND.lastCardCall.vi,
+        style: { ...TEXT_STYLE, fontSize: 11, fontWeight: "700", fill: 0xffd166 },
+      });
+      tag.anchor.set(0.5);
+      tag.position.set(0, -40);
+      c.addChild(tag);
+    }
+    this.table.addChild(c);
+  }
+
+  private renderCenter() {
+    const view = this.snap!.view;
+    const { width: W, cardW, cardH, centerY } = this.m;
+    this.pilePos = { x: W / 2 - cardW * 0.75, y: centerY };
+    this.discardPos = { x: W / 2 + cardW * 0.75, y: centerY };
+
+    // Bộ rút: vài lá úp chồng lên nhau.
+    const layers = Math.min(3, Math.ceil(view.drawPileCount / 20));
+    for (let i = 0; i < layers; i++) {
+      const back = createCardSprite(null, cardW, cardH);
+      back.position.set(this.pilePos.x - i * 2, this.pilePos.y - i * 2);
+      this.table.addChild(back);
+    }
+    const pileLabel = new Text({
+      text: `Bộ rút (${view.drawPileCount})`,
+      style: { ...TEXT_STYLE, fontSize: 11, fill: 0xc9c3f0 },
+    });
+    pileLabel.anchor.set(0.5, 0);
+    pileLabel.position.set(this.pilePos.x, centerY + cardH / 2 + 6);
+    this.table.addChild(pileLabel);
+
+    // Màu hiện tại: vòng sáng quanh lá đỉnh.
+    const color = view.currentColor ? hexToNumber(COLOR_META[view.currentColor].hex) : 0xffffff;
+    const glow = new Graphics()
+      .roundRect(-cardW / 2 - 6, -cardH / 2 - 6, cardW + 12, cardH + 12, cardW * 0.18)
+      .stroke({ width: 4, color, alpha: view.currentColor ? 1 : 0.3 });
+    glow.position.set(this.discardPos.x, this.discardPos.y);
+    this.table.addChild(glow);
+    const top = createCardSprite(view.topCard, cardW, cardH);
+    top.position.set(this.discardPos.x, this.discardPos.y);
+    this.table.addChild(top);
+
+    const colorName = view.currentColor ? COLOR_META[view.currentColor].vi : "Tự do";
+    const dir = view.direction === 1 ? "↻ Chiều kim đồng hồ" : "↺ Ngược chiều";
+    const info = new Text({
+      text: `Màu: ${colorName}   ${dir}`,
+      style: { ...TEXT_STYLE, fontSize: 12, fill: 0xc9c3f0 },
+    });
+    info.anchor.set(0.5, 0);
+    info.position.set(W / 2, centerY + cardH / 2 + 24);
+    this.table.addChild(info);
+
+    if (view.pendingPenalty) {
+      const p = new Text({
+        text: `Phạt +${view.pendingPenalty.amount}`,
+        style: { ...TEXT_STYLE, fontSize: 15, fontWeight: "800", fill: 0xffd166 },
+      });
+      p.anchor.set(0.5, 1);
+      p.position.set(this.discardPos.x, centerY - cardH / 2 - 10);
+      this.table.addChild(p);
+    }
+  }
+
+  /** Bài trên tay xoè hình quạt; lá đánh được nhô lên, lá không đánh được làm mờ. */
+  private renderHand() {
+    const view = this.snap!.view;
+    const { width: W, cardW, cardH, handY } = this.m;
+    const hand = view.hand;
+    const n = hand.length;
+    if (n === 0) return;
+    const playable = this.playable();
+    const myTurn = view.current === view.seat;
+    const maxSpan = W - cardW - 16;
+    const step = n > 1 ? Math.min(cardW * 0.66, maxSpan / (n - 1)) : 0;
+    const startX = W / 2 - (step * (n - 1)) / 2;
+    hand.forEach((card, i) => {
+      const t = n > 1 ? i / (n - 1) - 0.5 : 0;
+      const rotation = t * Math.min(0.5, n * 0.035);
+      const canPlay = playable.has(card.id);
+      const isSelected = this.selected === card.id;
+      const x = startX + i * step;
+      const y = handY + Math.abs(t) * 14 - (isSelected ? cardH * 0.28 : canPlay ? 8 : 0);
+      this.handPos.set(card.id, { x, y, rotation });
+      const sprite = createCardSprite(card, cardW, cardH);
+      sprite.position.set(x, y);
+      sprite.rotation = rotation;
+      if (!canPlay && (myTurn || playable.size > 0)) sprite.alpha = 0.55;
+      sprite.eventMode = "static";
+      sprite.cursor = canPlay ? "pointer" : "default";
+      sprite.on("pointertap", () => {
+        if (!canPlay) return;
+        if (this.selected === card.id) {
+          this.selected = null;
+          this.cb.onPlayCard(card.id);
+        } else {
+          this.selected = card.id;
+        }
+        this.render();
+      });
+      this.table.addChild(sprite);
+    });
+  }
+
+  /** Hoạt ảnh cho các sự kiện vừa xảy ra (vị trí lấy theo bố cục trước khi cập nhật góc nhìn). */
+  playEvents(events: GameEvent[]) {
+    if (!this.snap) return;
+    const me = this.snap.view.seat;
+    const { cardW, cardH } = this.m;
+    for (const e of events) {
+      if (e.type === "played") {
+        const from =
+          e.seat === me
+            ? (this.handPos.get(e.card.id) ?? this.seatPos.get(me)!)
+            : (this.seatPos.get(e.seat) ?? this.pilePos);
+        const sprite = createCardSprite(e.card, cardW, cardH);
+        this.fly(sprite, from, this.discardPos, {
+          duration: 380,
+          fromScale: e.seat === me ? 1 : 0.5,
+          rotation: (Math.random() - 0.5) * 0.3,
+        });
+      } else if (e.type === "drew") {
+        const to =
+          e.seat === me ? { x: this.m.width / 2, y: this.m.handY } : this.seatPos.get(e.seat);
+        if (!to) continue;
+        for (let i = 0; i < Math.min(e.count, 6); i++) {
+          this.fly(createCardSprite(null, cardW, cardH), this.pilePos, to, {
+            duration: 340,
+            delay: i * 90,
+            toScale: e.seat === me ? 1 : 0.45,
+          });
+        }
+      } else if (e.type === "called") {
+        this.floatText(BRAND.lastCardCall.vi, this.seatPos.get(e.seat), 0xffd166);
+      } else if (e.type === "caught") {
+        this.floatText("Bắt lỗi!", this.seatPos.get(e.targetSeat), 0xe0457b);
+      } else if (e.type === "skipped") {
+        this.floatText("Mất lượt", this.seatPos.get(e.seat), 0xc9c3f0);
+      } else if (e.type === "challenged") {
+        this.floatText(
+          e.success ? "Nghi ngờ đúng!" : "Nghi ngờ sai!",
+          this.seatPos.get(e.seat),
+          0xffd166,
+        );
+      }
+    }
+  }
+
+  private fly(
+    obj: Container,
+    from: Point & { rotation?: number },
+    to: Point,
+    o: {
+      duration: number;
+      delay?: number;
+      fromScale?: number;
+      toScale?: number;
+      rotation?: number;
+    },
+  ) {
+    obj.position.set(from.x, from.y);
+    obj.scale.set(o.fromScale ?? 1);
+    obj.rotation = from.rotation ?? 0;
+    obj.alpha = o.delay ? 0 : 1;
+    this.fx.addChild(obj);
+    this.tweens.push({
+      obj,
+      from: {
+        x: from.x,
+        y: from.y,
+        rotation: from.rotation ?? 0,
+        scale: o.fromScale ?? 1,
+        alpha: 1,
+      },
+      to: { x: to.x, y: to.y, rotation: o.rotation ?? 0, scale: o.toScale ?? 1, alpha: 1 },
+      delay: o.delay ?? 0,
+      duration: o.duration,
+      elapsed: 0,
+      onDone: () => obj.destroy({ children: true }),
+    });
+  }
+
+  private floatText(text: string, at: Point | undefined, color: number) {
+    if (!at) return;
+    const t = new Text({
+      text,
+      style: { ...TEXT_STYLE, fontSize: 18, fontWeight: "800", fill: color },
+    });
+    t.anchor.set(0.5);
+    this.fx.addChild(t);
+    this.tweens.push({
+      obj: t,
+      from: { x: at.x, y: at.y - 30, rotation: 0, scale: 0.8, alpha: 1 },
+      to: { x: at.x, y: at.y - 75, rotation: 0, scale: 1.1, alpha: 0 },
+      delay: 0,
+      duration: 1100,
+      elapsed: 0,
+      onDone: () => t.destroy(),
+    });
+  }
+
+  private tick(dt: number) {
+    for (const tw of this.tweens) {
+      tw.elapsed += dt;
+      const local = tw.elapsed - tw.delay;
+      if (local < 0) continue;
+      const p = easeOutCubic(Math.min(1, local / tw.duration));
+      const { from, to, obj } = tw;
+      obj.position.set(from.x + (to.x - from.x) * p, from.y + (to.y - from.y) * p);
+      obj.rotation = from.rotation + (to.rotation - from.rotation) * p;
+      obj.scale.set(from.scale + (to.scale - from.scale) * p);
+      obj.alpha = from.alpha + (to.alpha - from.alpha) * p;
+    }
+    const done = this.tweens.filter((tw) => tw.elapsed - tw.delay >= tw.duration);
+    if (done.length) {
+      this.tweens = this.tweens.filter((tw) => !done.includes(tw));
+      for (const tw of done) tw.onDone?.();
+    }
+    this.drawTimer();
+  }
+
+  /** Vòng đếm giờ quanh người đang có lượt (lượt của mình hiện ở dòng trạng thái). */
+  private drawTimer() {
+    const g = this.timerRing;
+    g.clear();
+    const view = this.snap?.view;
+    if (!view || view.phase !== "playing" || view.current === view.seat) return;
+    const pos = this.seatPos.get(view.current);
+    if (!pos) return;
+    const total = (this.snap!.view.rules.turnSeconds || 15) * 1000;
+    const left = Math.max(0, this.snap!.turnDeadline + this.skew - Date.now());
+    const frac = Math.min(1, left / total);
+    g.arc(pos.x, pos.y, 30, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    g.stroke({ width: 4, color: frac < 0.3 ? 0xe0457b : 0xffd166 });
+  }
+
+  /** Gỡ khỏi ứng dụng PixiJS dùng chung (ứng dụng được giữ lại cho lần vào bàn sau). */
+  destroy() {
+    this.tweens = [];
+    this.app.ticker.remove(this.onTick);
+    this.app.renderer.off("resize", this.onResize);
+    for (const layer of [this.table, this.timerRing, this.fx]) {
+      this.app.stage.removeChild(layer);
+      layer.destroy({ children: true });
+    }
+  }
+}

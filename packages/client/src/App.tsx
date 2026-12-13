@@ -1,23 +1,32 @@
-import { BRAND, COLOR_META, COLORS } from "@gamebai/shared-types";
-import { DECK_SIZE } from "@gamebai/core";
-import { TableCanvas } from "./TableCanvas";
+import { useEffect } from "react";
+import { resumeSavedSession } from "./game/net";
+import { getPixiApp } from "./game/pixiApp";
+import { useGame } from "./game/store";
+import { Home } from "./screens/Home";
+import { Lobby } from "./screens/Lobby";
+import { Game } from "./screens/Game";
+import { Toasts } from "./screens/Toasts";
 
 export function App() {
+  const status = useGame((s) => s.status);
+  const phase = useGame((s) => s.lobby?.phase);
+
+  useEffect(() => {
+    // Tải lại trang giữa ván thì vào lại đúng ghế.
+    void resumeSavedSession();
+    // Khởi tạo WebGL ngay khi mở trang, để lúc vào bàn không phải chờ.
+    getPixiApp().catch((e: unknown) => console.error("Không khởi tạo được đồ hoạ", e));
+  }, []);
+
+  let screen;
+  if (status === "room" && phase && phase !== "lobby") screen = <Game />;
+  else if (status === "room") screen = <Lobby />;
+  else screen = <Home connecting={status === "connecting"} />;
+
   return (
-    <main className="app">
-      <header>
-        <img src="/logo.svg" alt="" width={48} height={48} />
-        <h1>{BRAND.gameName}</h1>
-      </header>
-      <TableCanvas />
-      <p className="note">
-        Bản khung luồng 1: bộ {DECK_SIZE} lá, 4 màu{" "}
-        {COLORS.map((c) => (
-          <span key={c} className="swatch" style={{ background: COLOR_META[c].hex }}>
-            {COLOR_META[c].vi}
-          </span>
-        ))}
-      </p>
-    </main>
+    <>
+      {screen}
+      <Toasts />
+    </>
   );
 }

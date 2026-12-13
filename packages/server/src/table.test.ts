@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { createRng } from "@gamebai/core";
 import type { ClientIntent } from "@gamebai/shared-types";
-import { CATCH_WINDOW_MS, GameTable, toAction, type SeatSnapshot } from "./table.js";
+import {
+  CATCH_WINDOW_MS,
+  GameTable,
+  TAKEOVER_AFTER_DISCONNECT_MS,
+  toAction,
+  type LobbyInfo,
+  type SeatSnapshot,
+} from "./table.js";
 
 /** Đồng hồ giả: chạy hẹn giờ bằng tay. */
 class FakeClock {
@@ -22,6 +30,7 @@ class FakeClock {
 
 function setup(players = 2, seed = 42) {
   const clock = new FakeClock();
+  const rng = createRng(seed + 1);
   const inbox = new Map<string, { type: string; payload: unknown }[]>();
   const table = new GameTable(
     "ABC234",
@@ -32,7 +41,7 @@ function setup(players = 2, seed = 42) {
         inbox.get(id)!.push({ type, payload });
       },
     },
-    { seed, now: () => clock.now },
+    { seed, now: () => clock.now, random: () => rng.next() },
   );
   const ids = Array.from({ length: players }, (_, i) => `s${i}`);
   ids.forEach((id, i) => table.join(id, `Người ${i}`));
@@ -61,8 +70,6 @@ describe("GameTable sảnh chờ", () => {
     expect(table.rules).toMatchObject({ jumpIn: true, turnSeconds: 20 });
     table.handle("s1", { t: "ready", ready: true });
     expect(table.seats[1]!.ready).toBe(true);
-    table.handle("s0", { t: "setBots", count: 2 });
-    expect(last("s0", "error")).toMatchObject({ code: "NOT_IMPLEMENTED" });
   });
 
   it("cần ít nhất 2 người; đủ 6 thì từ chối; đã bắt đầu thì không vào thêm", () => {
@@ -122,11 +129,11 @@ describe("GameTable ván chơi", () => {
     expect(table.match!.round.timeouts[seat]).toBe(1);
   });
 
-  it("đang chơi mà rời phòng thì giữ ghế, đánh dấu mất kết nối", () => {
+  it("đang chơi mà rời hẳn thì giữ ghế, bot đánh thay ngay", () => {
     const { table } = setup(2);
     table.handle("s0", { t: "start" });
     table.leave("s1");
-    expect(table.seats[1]).toMatchObject({ connected: false, seat: 1 });
+    expect(table.seats[1]).toMatchObject({ connected: false, seat: 1, autoplay: true });
     expect(() => table.start()).toThrow("Ván đang chạy");
   });
 
@@ -162,8 +169,10 @@ describe("GameTable ván chơi", () => {
     expect(lobby.matchWinner).not.toBeNull();
     expect(lobby.scores[lobby.matchWinner]).toBe(table.match!.round.roundPoints);
     expect(calls).toBeGreaterThan(0);
+    // Trận xong: chủ phòng bắt đầu trận mới, điểm về 0.
     table.handle("s0", { t: "start" });
-    expect(last("s0", "error")).toMatchObject({ code: "MATCH_OVER" });
+    expect(table.phase).toBe("playing");
+    expect(table.match!.scores).toEqual([0, 0]);
     table.dispose();
   });
 
@@ -186,5 +195,125 @@ describe("GameTable ván chơi", () => {
     expect(table.phase).toBe("playing");
     expect(table.match!.round.dealer).toBe(1);
     expect(last("s1", "lobby")).toMatchObject({ roundNumber: 2 });
+  });
+});
+
+/** Chạy đồng hồ đến khi ván xong hoặc hết số bước. */
+function runUntil(clock: FakeClock, done: () => boolean, maxMs = 3_600_000) {
+  for (let t = 0; t < maxMs && !done(); t += 100) clock.advance(100);
+}
+
+describe("GameTable máy (bot)", () => {
+  it("chủ phòng thêm, bớt máy ở sảnh; máy luôn sẵn sàng và ngồi sau người thật", () => {
+    const { table, last } = setup(2);
+    table.handle("s1", { t: "setBots", count: 2 });
+    expect(last("s1", "error")).toMatchObject({ code: "NOT_HOST" });
+    table.handle("s0", { t: "setBots", count: 5 });
+    expect(last("s0", "error")).toMatchObject({ code: "INVALID_BOTS" });
+    table.handle("s0", { t: "setBots", count: 3, level: "de" });
+    const lobby = last("s0", "lobby") as LobbyInfo;
+    expect(lobby.players.map((p) => p.bot)).toEqual([null, null, "de", "de", "de"]);
+    expect(lobby.players.slice(2).every((p) => p.ready)).toBe(true);
+    table.handle("s0", { t: "setBots", count: 1 });
+    expect(table.seats.map((s) => s.bot)).toEqual([null, null, "thuong"]);
+  });
+
+  it("người mới vào phòng đầy máy thì được nhường chỗ, ngồi trước máy", () => {
+    const { table } = setup(1);
+    table.handle("s0", { t: "setBots", count: 5 });
+    expect(table.join("s1", "Minh")).toBe(1);
+    expect(table.seats.map((s) => s.bot ?? s.sessionId)).toEqual([
+      "s0",
+      "s1",
+      "thuong",
+      "thuong",
+      "thuong",
+      "thuong",
+    ]);
+  });
+
+  it("1 người và 3 máy: máy tự đánh, trận 1 ván chơi đến hết", () => {
+    const { table, clock, last, inbox } = setup(1, 5);
+    table.handle("s0", { t: "setRules", rules: { targetScore: 0 } });
+    table.handle("s0", { t: "setBots", count: 3 });
+    table.handle("s0", { t: "start" });
+    runUntil(clock, () => table.phase !== "playing");
+    expect(table.phase).toBe("matchOver");
+    // Người thật hết giờ 3 lượt nên được máy đánh thay, không kẹt bàn.
+    expect((last("s0", "lobby") as LobbyInfo).matchWinner).not.toBeNull();
+    // Máy không có kết nối nên không được gửi tin.
+    expect([...inbox.keys()].filter((k) => k.startsWith("bot:"))).toEqual([]);
+    table.dispose();
+  });
+
+  it("hết giờ 3 lượt liên tiếp: bot đánh thay; gửi bất kỳ ý định nào thì lấy lại quyền", () => {
+    const { table, clock } = setup(2, 9);
+    table.handle("s0", { t: "setRules", rules: { turnSeconds: 10 } });
+    table.handle("s0", { t: "start" });
+    runUntil(clock, () => table.seats.every((s) => s.autoplay), 200_000);
+    expect(table.seats.every((s) => s.autoplay)).toBe(true);
+    table.handle("s1", { t: "resume" });
+    expect(table.seats[1]!.autoplay).toBe(false);
+  });
+
+  it("mất kết nối: giữ ghế; quá 60 giây thì bot đánh thay; kết nối lại thì trả quyền", () => {
+    const { table, clock, last, inbox } = setup(3, 4);
+    table.handle("s0", { t: "setRules", rules: { turnSeconds: 60 } });
+    table.handle("s0", { t: "start" });
+    table.disconnect("s2");
+    expect(table.seats[2]).toMatchObject({ connected: false, autoplay: false });
+    clock.advance(TAKEOVER_AFTER_DISCONNECT_MS - 1);
+    expect(table.seats[2]!.autoplay).toBe(false);
+    clock.advance(1);
+    expect(table.seats[2]!.autoplay).toBe(true);
+    inbox.set("s2", []);
+    table.reconnect("s2");
+    expect(table.seats[2]).toMatchObject({ connected: true, autoplay: false });
+    expect(last("s2", "view")).toBeTruthy();
+    expect(last("s2", "lobby")).toBeTruthy();
+    // Kết nối lại trước 60 giây thì không bị đánh thay.
+    table.disconnect("s1");
+    clock.advance(30_000);
+    table.reconnect("s1");
+    clock.advance(60_000);
+    expect(table.seats[1]!.autoplay).toBe(false);
+    table.disconnect("lạ");
+    table.reconnect("lạ");
+  });
+
+  it("chủ phòng mất kết nối: người khác bắt đầu ván kế được; rời hẳn thì chuyển chủ phòng", () => {
+    const { table, last } = setup(3, 3);
+    table.handle("s0", { t: "start" });
+    const round = table.match!.round;
+    const seat = round.current;
+    const wild = round.drawPile.findIndex((c) => c.type === "wild" && c.kind === "doimau");
+    round.drawPile.push(...round.hands[seat]!);
+    round.hands[seat] = [round.drawPile.splice(wild, 1)[0]!];
+    table.handle(`s${seat}`, { t: "play", cardId: round.hands[seat]![0]!.id, chosenColor: "cam" });
+    expect(table.phase).toBe("roundOver");
+    table.handle("s1", { t: "start" });
+    expect(last("s1", "error")).toMatchObject({ code: "NOT_HOST" });
+    table.disconnect("s0");
+    table.handle("s1", { t: "start" });
+    expect(table.phase).toBe("playing");
+    table.leave("s0");
+    expect(table.isHost("s1")).toBe(true);
+    expect(table.seats[0]!.autoplay).toBe(true);
+  });
+
+  it("máy bắt lỗi người quên hô trong cửa sổ 3 giây", () => {
+    let caught = 0;
+    for (let seed = 1; seed <= 30 && caught === 0; seed++) {
+      const { table, clock, inbox } = setup(1, seed);
+      table.handle("s0", { t: "setRules", rules: { targetScore: 0 } });
+      table.handle("s0", { t: "setBots", count: 2, level: "de" });
+      table.handle("s0", { t: "start" });
+      runUntil(clock, () => table.phase !== "playing");
+      for (const m of inbox.get("s0") ?? []) {
+        if (m.type === "events")
+          caught += (m.payload as { type: string }[]).filter((e) => e.type === "caught").length;
+      }
+    }
+    expect(caught).toBeGreaterThan(0);
   });
 });
