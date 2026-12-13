@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" font-family="Inter, Arial, sans-serif">
+<title>Wireframe 1 - Trang chủ</title>
+<rect width="390" height="844" fill="#f6f6f6"/>
+<circle cx="195" cy="170" r="48" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="195" y="176" font-size="12" font-weight="600" text-anchor="middle" fill="#888">LOGO</text>
+<text x="195" y="260" font-size="30" font-weight="800" text-anchor="middle" fill="#333">Bài Cầu Vồng</text>
+<text x="195" y="288" font-size="14" font-weight="400" text-anchor="middle" fill="#888">Game bài đổi màu chơi cùng bạn bè</text>
+<text x="32" y="350" font-size="13" font-weight="600" text-anchor="start" fill="#333">Tên của bạn</text>
+<rect x="32" y="360" width="326" height="48" rx="10" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="48" y="390" font-size="15" font-weight="400" text-anchor="start" fill="#888">Lan</text>
+<rect x="32" y="430" width="326" height="52" rx="10" fill="#333" stroke="#333" stroke-width="1.5"/>
+<text x="195.0" y="461.0" font-size="15" font-weight="600" text-anchor="middle" fill="#fff">Tạo phòng mới</text>
+<text x="195" y="515" font-size="13" font-weight="400" text-anchor="middle" fill="#888">hoặc vào phòng của bạn bè</text>
+<rect x="32" y="530" width="210" height="52" rx="10" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="48" y="562" font-size="15" font-weight="400" text-anchor="start" fill="#888">Mã phòng (6 ký tự)</text>
+<rect x="254" y="530" width="104" height="52" rx="10" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="306.0" y="561.0" font-size="15" font-weight="600" text-anchor="middle" fill="#333">Vào</text>
+<rect x="32" y="610" width="326" height="52" rx="10" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="195.0" y="641.0" font-size="15" font-weight="600" text-anchor="middle" fill="#333">Chơi với máy (luồng 3)</text>
+<text x="32" y="790" font-size="13" font-weight="600" text-anchor="start" fill="#333">Luật chơi</text>
+<text x="195" y="790" font-size="13" font-weight="600" text-anchor="middle" fill="#333">Âm thanh</text>
+<text x="358" y="790" font-size="13" font-weight="600" text-anchor="end" fill="#333">Ngôn ngữ</text>
+<text x="32" y="720" font-size="11" font-weight="400" text-anchor="start" fill="#c0392b">Mã phòng: chữ in hoa, bỏ ký tự dễ nhầm (0 O 1 I L).</text>
+<text x="32" y="736" font-size="11" font-weight="400" text-anchor="start" fill="#c0392b">Link mời: /p/ABC234 mở thẳng vào phòng.</text>
+</svg>

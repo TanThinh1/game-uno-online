@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" font-family="Inter, Arial, sans-serif">
+<title>Wireframe 3 - Bàn chơi</title>
+<rect width="390" height="844" fill="#f6f6f6"/>
+<rect x="0" y="0" width="390" height="844" rx="0" fill="#e9e9e9" stroke="none" stroke-width="1.5"/>
+<text x="20" y="40" font-size="22" font-weight="700" text-anchor="start" fill="#333">≡</text>
+<text x="195" y="40" font-size="13" font-weight="600" text-anchor="middle" fill="#333">Ván 2 · Lan 120 điểm</text>
+<text x="370" y="40" font-size="13" font-weight="600" text-anchor="end" fill="#333">Âm</text>
+<circle cx="70" cy="110" r="24" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="70" y="154" font-size="13" font-weight="600" text-anchor="middle" fill="#333">Minh</text>
+<rect x="84" y="80" width="30" height="22" rx="11" fill="#333" stroke="#333" stroke-width="1.5"/>
+<text x="99" y="95" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">5</text>
+<circle cx="195" cy="90" r="24" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="195" y="134" font-size="13" font-weight="600" text-anchor="middle" fill="#333">Hà</text>
+<rect x="209" y="60" width="30" height="22" rx="11" fill="#333" stroke="#333" stroke-width="1.5"/>
+<text x="224" y="75" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">3</text>
+<circle cx="320" cy="110" r="24" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="320" y="154" font-size="13" font-weight="600" text-anchor="middle" fill="#333">Tú</text>
+<rect x="334" y="80" width="30" height="22" rx="11" fill="#333" stroke="#333" stroke-width="1.5"/>
+<text x="349" y="95" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">1</text>
+<rect x="286" y="170" width="72" height="22" rx="11" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="322" y="185" font-size="11" font-weight="700" text-anchor="middle" fill="#333">Một lá!</text>
+<text x="250" y="210" font-size="11" font-weight="400" text-anchor="start" fill="#c0392b">Tú còn 1 lá, đã hô</text>
+<circle cx="195" cy="90" r="31" fill="none" stroke="#333" stroke-width="3"/>
+<text x="24" y="240" font-size="11" font-weight="400" text-anchor="start" fill="#c0392b">Vòng đậm quanh Hà: người đang có lượt, chạy theo giờ.</text>
+<g>
+<rect x="110" y="300" width="70" height="104" rx="6" fill="#888" stroke="#333" stroke-width="1.5"/>
+</g>
+<text x="145" y="425" font-size="12" font-weight="400" text-anchor="middle" fill="#888">Bộ rút (42)</text>
+<g>
+<rect x="210" y="300" width="70" height="104" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="245.0" y="357.0" font-size="13" font-weight="700" text-anchor="middle" fill="#333">Tím 7</text>
+</g>
+<circle cx="324" cy="352" r="18" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="324" y="357" font-size="12" font-weight="800" text-anchor="middle" fill="#333">T</text>
+<text x="324" y="392" font-size="11" font-weight="400" text-anchor="middle" fill="#888">Màu hiện tại</text>
+<text x="195" y="460" font-size="13" font-weight="600" text-anchor="middle" fill="#333">↻ Chiều kim đồng hồ</text>
+<text x="24" y="490" font-size="11" font-weight="400" text-anchor="start" fill="#c0392b">Lá đánh ra bay từ tay/ghế đến chồng bài (hoạt ảnh luồng 3).</text>
+<rect x="24" y="520" width="108" height="46" rx="10" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="78.0" y="548.0" font-size="15" font-weight="600" text-anchor="middle" fill="#333">Rút</text>
+<rect x="141" y="520" width="108" height="46" rx="10" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="195.0" y="548.0" font-size="15" font-weight="600" text-anchor="middle" fill="#333">Một lá!</text>
+<rect x="258" y="520" width="108" height="46" rx="10" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="312.0" y="548.0" font-size="15" font-weight="600" text-anchor="middle" fill="#333">Bỏ lượt</text>
+<text x="24" y="584" font-size="11" font-weight="400" text-anchor="start" fill="#c0392b">"Bỏ lượt" chỉ hiện sau khi đã rút. Lá không hợp lệ bị làm mờ.</text>
+<g>
+<rect x="40" y="640" width="58" height="88" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="69.0" y="689.0" font-size="13" font-weight="700" text-anchor="middle" fill="#333">T2</text>
+</g>
+<g>
+<rect x="84" y="622" width="58" height="88" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="113.0" y="671.0" font-size="13" font-weight="700" text-anchor="middle" fill="#333">C7</text>
+</g>
+<g>
+<rect x="128" y="640" width="58" height="88" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="157.0" y="689.0" font-size="13" font-weight="700" text-anchor="middle" fill="#333">N+2</text>
+</g>
+<g>
+<rect x="172" y="640" width="58" height="88" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="201.0" y="689.0" font-size="13" font-weight="700" text-anchor="middle" fill="#333">H5</text>
+</g>
+<g>
+<rect x="216" y="640" width="58" height="88" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="245.0" y="689.0" font-size="13" font-weight="700" text-anchor="middle" fill="#333">Đổi</text>
+</g>
+<g>
+<rect x="260" y="640" width="58" height="88" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="289.0" y="689.0" font-size="13" font-weight="700" text-anchor="middle" fill="#333">T9</text>
+</g>
+<g>
+<rect x="304" y="640" width="58" height="88" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="333.0" y="689.0" font-size="13" font-weight="700" text-anchor="middle" fill="#333">N0</text>
+</g>
+<text x="24" y="760" font-size="11" font-weight="400" text-anchor="start" fill="#c0392b">Lá đang chọn nhô lên; chạm lần nữa để đánh.</text>
+<text x="195" y="800" font-size="14" font-weight="700" text-anchor="middle" fill="#333">Lượt của bạn · 11 giây</text>
+</svg>
