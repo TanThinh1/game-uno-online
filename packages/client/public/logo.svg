@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Bài Cầu Vồng">
+  <rect width="128" height="128" rx="28" fill="#1B1640"/>
+  <g transform="translate(64 70)">
+    <rect x="-26" y="-36" width="52" height="72" rx="9" fill="#6C4CE0" stroke="#fff" stroke-width="3" transform="rotate(-24) translate(-14 0)"/>
+    <rect x="-26" y="-36" width="52" height="72" rx="9" fill="#F29A2E" stroke="#fff" stroke-width="3" transform="rotate(-8) translate(-5 -4)"/>
+    <rect x="-26" y="-36" width="52" height="72" rx="9" fill="#14A38B" stroke="#fff" stroke-width="3" transform="rotate(8) translate(5 -4)"/>
+    <rect x="-26" y="-36" width="52" height="72" rx="9" fill="#E0457B" stroke="#fff" stroke-width="3" transform="rotate(24) translate(14 0)"/>
+  </g>
+</svg>

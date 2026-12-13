@@ -1,0 +1,24 @@
+import { expect, test } from "@playwright/test";
+import { Client } from "@colyseus/sdk";
+
+test("trang chủ hiện tên game và bàn chơi PixiJS", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bài Cầu Vồng");
+  await expect(page.getByTestId("table").locator("canvas")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("hai người vào cùng một phòng trên server", async () => {
+  const a = new Client("ws://localhost:2567");
+  const b = new Client("ws://localhost:2567");
+  const roomA = await a.create("ban_choi", { code: "ABC234" });
+  const got = new Promise<number>((resolve) =>
+    roomA.onMessage("players", (m: { count: number }) => resolve(m.count)),
+  );
+  const roomB = await b.joinById(roomA.roomId);
+  expect(await got).toBe(2);
+  await roomB.leave();
+  await roomA.leave();
+});
