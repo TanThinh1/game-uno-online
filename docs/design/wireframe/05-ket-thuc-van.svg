@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" font-family="Inter, Arial, sans-serif">
+<title>Wireframe 5 - Kết thúc ván</title>
+<rect width="390" height="844" fill="#f6f6f6"/>
+<text x="195" y="120" font-size="28" font-weight="800" text-anchor="middle" fill="#333">Lan thắng ván!</text>
+<text x="195" y="150" font-size="18" font-weight="600" text-anchor="middle" fill="#888">+75 điểm</text>
+<rect x="24" y="190" width="342" height="300" rx="14" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="44" y="226" font-size="13" font-weight="700" text-anchor="start" fill="#333">Người chơi</text>
+<text x="250" y="226" font-size="13" font-weight="700" text-anchor="end" fill="#333">Bài còn</text>
+<text x="346" y="226" font-size="13" font-weight="700" text-anchor="end" fill="#333">Tổng</text>
+<line x1="44" x2="346" y1="250" y2="250" stroke="#ddd"/>
+<text x="44" y="284" font-size="15" font-weight="600" text-anchor="start" fill="#333">Lan</text>
+<text x="250" y="284" font-size="13" font-weight="400" text-anchor="end" fill="#888">—</text>
+<text x="346" y="284" font-size="15" font-weight="700" text-anchor="end" fill="#333">195</text>
+<line x1="44" x2="346" y1="306" y2="306" stroke="#ddd"/>
+<text x="44" y="340" font-size="15" font-weight="600" text-anchor="start" fill="#333">Minh</text>
+<text x="250" y="340" font-size="13" font-weight="400" text-anchor="end" fill="#888">Tím 5, Đổi màu</text>
+<text x="346" y="340" font-size="15" font-weight="700" text-anchor="end" fill="#333">55</text>
+<line x1="44" x2="346" y1="362" y2="362" stroke="#ddd"/>
+<text x="44" y="396" font-size="15" font-weight="600" text-anchor="start" fill="#333">Hà</text>
+<text x="250" y="396" font-size="13" font-weight="400" text-anchor="end" fill="#888">Cam Chặn</text>
+<text x="346" y="396" font-size="15" font-weight="700" text-anchor="end" fill="#333">40</text>
+<line x1="44" x2="346" y1="418" y2="418" stroke="#ddd"/>
+<text x="44" y="452" font-size="15" font-weight="600" text-anchor="start" fill="#333">Tú</text>
+<text x="250" y="452" font-size="13" font-weight="400" text-anchor="end" fill="#888">—</text>
+<text x="346" y="452" font-size="15" font-weight="700" text-anchor="end" fill="#333">0</text>
+<text x="195" y="530" font-size="14" font-weight="400" text-anchor="middle" fill="#888">Mục tiêu: 500 điểm</text>
+<rect x="24" y="700" width="342" height="56" rx="10" fill="#333" stroke="#333" stroke-width="1.5"/>
+<text x="195.0" y="733.0" font-size="15" font-weight="600" text-anchor="middle" fill="#fff">Ván tiếp theo</text>
+<rect x="24" y="768" width="342" height="48" rx="10" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="195.0" y="797.0" font-size="15" font-weight="600" text-anchor="middle" fill="#333">Về sảnh</text>
+<text x="24" y="680" font-size="11" font-weight="400" text-anchor="start" fill="#c0392b">Chỉ chủ phòng bấm "Ván tiếp theo"; người khác chờ.</text>
+</svg>
