@@ -1,6 +1,7 @@
 import { MAX_PLAYERS, MIN_PLAYERS, type RuleSet } from "@gamebai/shared-types";
-import { BOT_LEVEL_NAMES } from "@gamebai/bot";
+import { BOT_LEVEL_NAMES, type BotLevel } from "@gamebai/bot";
 import { leaveRoom, send } from "../game/net";
+import { appPath } from "../game/paths";
 import { toast, useGame } from "../game/store";
 
 const RULE_LABELS: [keyof RuleSet, string][] = [
@@ -17,8 +18,8 @@ export function Lobby() {
   const isHost = lobby.yourSeat === lobby.hostSeat;
   const bots = lobby.players.filter((p) => p.bot);
   const humans = lobby.players.length - bots.length;
-  const botLevel = bots[0]?.bot === "de" ? "de" : "thuong";
-  const link = `${location.origin}/p/${lobby.code}`;
+  const botLevel = bots[0]?.bot ?? "thuong";
+  const link = `${location.origin}${appPath(`p/${lobby.code}`)}`;
 
   const copy = async (text: string, done: string) => {
     try {
@@ -110,12 +111,13 @@ export function Lobby() {
               send({
                 t: "setBots",
                 count: bots.length,
-                level: e.target.value as "de" | "thuong",
+                level: e.target.value as BotLevel,
               })
             }
           >
             <option value="de">Dễ</option>
             <option value="thuong">Thường</option>
+            <option value="kho">Khó</option>
           </select>
         </div>
       )}

@@ -152,6 +152,7 @@ export function Game() {
             <li key={c.id}>
               <button
                 data-testid="hand-card"
+                data-card-id={c.id}
                 disabled={!playable.has(c.id)}
                 onClick={() => playCard(c.id)}
               >

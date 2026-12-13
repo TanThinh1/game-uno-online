@@ -10,10 +10,14 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "arena": "tsx scripts/arena.ts"
   },
   "dependencies": {
     "@gamebai/core": "workspace:*",
     "@gamebai/shared-types": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16"
   }
 }

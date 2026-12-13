@@ -9,7 +9,7 @@ import {
   type GameEvent,
   type MatchState,
 } from "@gamebai/core";
-import { botThinkDelayMs, createBot, type BotLevel } from "@gamebai/bot";
+import { botPersona, botThinkDelayMs, createBot, type BotLevel } from "@gamebai/bot";
 import type { LobbyInfo, SeatInfo, SeatSnapshot, TablePhase } from "./protocol.js";
 import {
   DEFAULT_RULES,
@@ -203,7 +203,7 @@ export class GameTable {
       this.seats.push({
         seat: 0,
         sessionId: `bot:${this.botCounter}`,
-        name: `Máy ${BOT_NAMES[i % BOT_NAMES.length]}`,
+        name: `Máy ${botPersona(i).name}`,
         ready: true,
         connected: true,
         bot: level,
@@ -263,7 +263,8 @@ export class GameTable {
       case "setBots": {
         this.requireHost(sessionId);
         if (this.match) throw new TableError("GAME_STARTED", "Không đổi số máy giữa trận");
-        const level = intent.level === "de" ? "de" : "thuong";
+        const level: BotLevel =
+          intent.level === "de" || intent.level === "kho" ? intent.level : "thuong";
         this.setBots(Number(intent.count), level);
         return;
       }
@@ -490,8 +491,6 @@ export class GameTable {
     this.takeoverTimers.clear();
   }
 }
-
-const BOT_NAMES = ["Mây", "Gió", "Sóng", "Nắng", "Sao"];
 
 const RULE_KEYS = Object.keys(DEFAULT_RULES) as (keyof RuleSet)[];
 

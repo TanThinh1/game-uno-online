@@ -8,6 +8,11 @@ export interface PlayerView {
   hand: Card[];
   players: { seat: number; handCount: number }[];
   topCard: Card;
+  /**
+   * Các lá đang nằm trên chồng bài đã đánh (thông tin công khai, ai cũng đã thấy). Lá đỉnh là
+   * phần tử cuối. Bot Khó dùng để đếm lá.
+   */
+  discard: Card[];
   currentColor: CardColor | null;
   current: number;
   direction: 1 | -1;
@@ -34,6 +39,7 @@ export function getPlayerView(state: RoundState, seat: number): PlayerView {
     hand: state.hands[seat]!.map((c) => ({ ...c })),
     players: state.hands.map((h, i) => ({ seat: i, handCount: h.length })),
     topCard: { ...topCard(state) },
+    discard: state.discard.map((c) => ({ ...c })),
     currentColor: state.currentColor,
     current: state.current,
     direction: state.direction,

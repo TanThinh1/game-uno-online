@@ -73,9 +73,10 @@ test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => 
     }
     expect(mine && (await playable.count()) > 0).toBe(true);
   }).toPass({ timeout: 60_000, intervals: [500] });
-  const count = await hand(page).count();
+  // Theo dõi đúng lá vừa đánh: số lá trên tay có thể đổi vì phạt hay hết giờ ngay sau đó.
+  const cardId = await playable.first().getAttribute("data-card-id");
   await playable.first().dispatchEvent("click");
   const picker = page.getByRole("dialog", { name: "Chọn màu" });
   if (await picker.count()) await picker.getByRole("button").first().click();
-  await expect(hand(page)).toHaveCount(count - 1);
+  await expect(page.locator(`[data-testid="hand-card"][data-card-id="${cardId}"]`)).toHaveCount(0);
 });

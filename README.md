@@ -57,10 +57,10 @@ Sao chép `.env.example` thành `.env` nếu cần đổi cổng.
 
 ## Môi trường
 
-| Môi trường | Client                           | Server                 | Ghi chú            |
-| ---------- | -------------------------------- | ---------------------- | ------------------ |
-| dev        | `localhost:5173`                 | `localhost:2567`       | Máy lập trình viên |
-| staging    | Cloudflare Pages (bản xem trước) | Fly.io app `*-staging` | Dựng ở luồng 4     |
-| production | Tên miền thật                    | Fly.io                 | Dựng ở luồng 5     |
+| Môi trường | Client           | Server            | Ghi chú                  |
+| ---------- | ---------------- | ----------------- | ------------------------ |
+| dev        | `localhost:5173` | `localhost:2567`  | Máy lập trình viên       |
+| staging    | GitHub Pages     | Render (miễn phí) | Xem `docs/trien-khai.md` |
+| production | Tên miền thật    | Fly.io            | Dựng ở luồng 5           |
 
 Biến môi trường xem `.env.example`. Không commit file `.env`.
