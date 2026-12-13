@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:5173",
+      "localStorage": [
+        {
+          "name": "bcv:caidat",
+          "value": "{\"lang\":\"vi\",\"sfxVolume\":0.7,\"musicVolume\":0.35,\"muted\":true,\"vibrate\":false,\"tutorialDone\":true}"
+        }
+      ]
+    }
+  ]
+}

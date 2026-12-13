@@ -2,7 +2,10 @@ import { Client, type Room } from "@colyseus/sdk";
 import type { GameEvent } from "@gamebai/core";
 import type { LobbyInfo, SeatSnapshot } from "@gamebai/server/protocol";
 import { ROOM_NAME, type ClientIntent } from "@gamebai/shared-types";
+import { buzz, playSfx } from "./audio";
 import { describeEvent } from "./describe";
+import { t } from "./i18n";
+import { cuesForEvents } from "./sounds";
 import { appPath } from "./paths";
 import { toast, useGame } from "./store";
 
@@ -49,9 +52,8 @@ function getClient() {
 /** Lỗi server (tiếng Việt) để hiện cho người chơi. */
 function messageOf(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
-  if (/not found|no rooms found|locked/i.test(text))
-    return "Không tìm thấy phòng hoặc phòng đã bắt đầu";
-  if (/fetch|network|ECONNREFUSED|websocket/i.test(text)) return "Không kết nối được máy chủ";
+  if (/not found|no rooms found|locked/i.test(text)) return t("errNoRoom");
+  if (/fetch|network|ECONNREFUSED|websocket/i.test(text)) return t("errNetwork");
   return text;
 }
 
@@ -75,11 +77,20 @@ function attach(room: Room) {
   room.onMessage("view", (snap: SeatSnapshot | null) => {
     const current = useGame.getState().snap;
     if (snap && current && snap.version < current.version) return;
+    const isMyTurn = (x: SeatSnapshot | null) =>
+      !!x && x.view.phase === "playing" && x.view.current === x.view.seat;
+    if (isMyTurn(snap) && !isMyTurn(current)) {
+      playSfx("turn");
+      buzz(30);
+    }
     useGame.setState({ snap, clockSkew: snap ? Date.now() - snap.serverNow : 0 });
   });
   room.onMessage("events", (events: GameEvent[]) => {
     const { lobby, snap } = useGame.getState();
     const names = lobby?.players.map((p) => p.name) ?? [];
+    const cues = cuesForEvents(events, snap?.view.seat ?? -1);
+    cues.sfx.forEach((name, i) => setTimeout(() => playSfx(name), i * 90));
+    if (cues.vibrate) buzz(cues.vibrate);
     const lines = events
       .map((e) => describeEvent(e, names, snap?.view.seat ?? -1))
       .filter((l): l is string => !!l);
@@ -158,7 +169,7 @@ export function resumeSavedSession(): Promise<boolean> {
     }
     sessionStorage.removeItem(SESSION_KEY);
     useGame.setState({ status: "home" });
-    toast("Không vào lại được bàn cũ", "error");
+    toast(t("errResume"), "error");
     return false;
   })();
   return resuming;

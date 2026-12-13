@@ -1,44 +1,50 @@
 import type { GameEvent } from "@gamebai/core";
-import { BRAND } from "@gamebai/shared-types";
 import { cardName } from "./cards";
+import { lastCardCall, t } from "./i18n";
 
-/** Câu mô tả sự kiện cho nhật ký ván và trình đọc màn hình. */
+/** Câu mô tả sự kiện cho nhật ký ván và trình đọc màn hình (theo ngôn ngữ đang chọn). */
 export function describeEvent(e: GameEvent, names: string[], me: number): string | null {
-  const who = (seat: number) => (seat === me ? "Bạn" : (names[seat] ?? `Ghế ${seat + 1}`));
+  const who = (seat: number) =>
+    seat === me ? t("you") : (names[seat] ?? t("seat", { n: seat + 1 }));
   switch (e.type) {
     case "played":
-      return `${who(e.seat)} đánh ${cardName(e.card, e.chosenColor)}${e.jumpIn ? " (đánh chặn)" : ""}`;
-    case "drew":
-      if (e.reason === "start") return `${who(e.seat)} rút ${e.count} lá đầu ván`;
-      if (e.reason === "caught") return `${who(e.seat)} quên hô, rút ${e.count} lá`;
-      if (e.reason === "challenge") return `${who(e.seat)} rút ${e.count} lá vì nghi ngờ`;
-      if (e.reason === "penalty") return `${who(e.seat)} bị phạt rút ${e.count} lá`;
-      return `${who(e.seat)} rút ${e.count} lá`;
+      return (
+        t("evPlayed", { who: who(e.seat), card: cardName(e.card, e.chosenColor) }) +
+        (e.jumpIn ? t("evJumpIn") : "")
+      );
+    case "drew": {
+      const p = { who: who(e.seat), n: e.count };
+      if (e.reason === "start") return t("evDrewStart", p);
+      if (e.reason === "caught") return t("evDrewCaught", p);
+      if (e.reason === "challenge") return t("evDrewChallenge", p);
+      if (e.reason === "penalty") return t("evDrewPenalty", p);
+      return t("evDrew", p);
+    }
     case "passed":
-      return `${who(e.seat)} bỏ lượt`;
+      return t("evPassed", { who: who(e.seat) });
     case "skipped":
-      return `${who(e.seat)} mất lượt`;
+      return t("evSkipped", { who: who(e.seat) });
     case "reversed":
-      return "Đảo chiều chơi";
+      return t("evReversed");
     case "reshuffled":
-      return "Xáo lại bộ rút";
+      return t("evReshuffled");
     case "called":
-      return `${who(e.seat)} hô "${BRAND.lastCardCall.vi}"`;
+      return t("evCalled", { who: who(e.seat), call: lastCardCall() });
     case "caught":
-      return `${who(e.seat)} bắt lỗi ${who(e.targetSeat)}`;
+      return t("evCaught", { who: who(e.seat), target: who(e.targetSeat) });
     case "challenged":
       return e.success
-        ? `${who(e.seat)} nghi ngờ đúng: ${who(e.targetSeat)} đánh lén`
-        : `${who(e.seat)} nghi ngờ sai`;
+        ? t("evChallengeOk", { who: who(e.seat), target: who(e.targetSeat) })
+        : t("evChallengeFail", { who: who(e.seat) });
     case "swapped":
-      return `${who(e.seat)} đổi bài với ${who(e.targetSeat)}`;
+      return t("evSwapped", { who: who(e.seat), target: who(e.targetSeat) });
     case "rotated":
-      return "Mọi người chuyền bài theo chiều chơi";
+      return t("evRotated");
     case "timedOut":
-      return `${who(e.seat)} hết giờ`;
+      return t("evTimedOut", { who: who(e.seat) });
     case "windowClosed":
       return null;
     case "roundOver":
-      return `${who(e.winner)} thắng ván, +${e.points} điểm`;
+      return t("evRoundOver", { who: who(e.winner), n: e.points });
   }
 }

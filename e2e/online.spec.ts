@@ -3,12 +3,15 @@ import { expect, test, type Page } from "@playwright/test";
 /** Lá còn trên tay (đọc từ danh sách cho trình đọc màn hình, khớp với bàn PixiJS). */
 const hand = (page: Page) => page.getByTestId("hand-card");
 
+/** Người chơi đã xem hướng dẫn, giao diện tiếng Việt (như cấu hình chung của Playwright). */
+const PLAYER = { storageState: "e2e/storage.json", locale: "vi-VN" };
+
 test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại trang vẫn giữ ghế", async ({
   browser,
 }) => {
   const errors: string[] = [];
-  const lan = await (await browser.newContext()).newPage();
-  const minh = await (await browser.newContext()).newPage();
+  const lan = await (await browser.newContext(PLAYER)).newPage();
+  const minh = await (await browser.newContext(PLAYER)).newPage();
   for (const p of [lan, minh]) p.on("pageerror", (e) => errors.push(e.message));
 
   await lan.goto("/");

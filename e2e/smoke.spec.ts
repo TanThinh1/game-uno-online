@@ -24,3 +24,11 @@ test("hai người vào cùng một phòng trên server", async () => {
   await roomB.leave();
   await roomA.leave();
 });
+
+test("không tràn ngang trên trang chủ (màn 360 px trở lên)", async ({ page }) => {
+  await page.goto("/");
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});

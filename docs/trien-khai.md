@@ -18,7 +18,7 @@ mở để đánh thức và hiện "Máy chủ đang khởi động" khi phải
    `game-uno-online` → Apply. Render đọc `render.yaml`, tạo dịch vụ `bai-cau-vong-staging`.
 3. Nếu Render đặt địa chỉ khác `bai-cau-vong-staging.onrender.com` (tên đã có người dùng), thêm
    biến repo `STAGING_SERVER_URL` = `wss://<địa chỉ Render>` ở Settings → Secrets and variables →
-   Actions → Variables, rồi chạy lại workflow client.
+   Actions → Variables (thêm cả `STAGING_SERVER_HTTP` = `https://<địa chỉ Render>` cho bước kiểm tra), rồi chạy lại workflow client.
 
 ### Kiểm tra nhanh
 
@@ -29,3 +29,9 @@ mở để đánh thức và hiện "Máy chủ đang khởi động" khi phải
 
 Tên miền thật, Cloudflare Pages hoặc giữ GitHub Pages với tên miền riêng, server trả phí không ngủ
 (Fly.io hoặc Render gói Starter), giám sát và số liệu.
+
+## Kiểm tra tự động sau triển khai
+
+Workflow client có job `smoke`: đánh thức server Render (chờ tối đa 5 phút), rồi chạy
+`e2e-staging/` bằng `playwright.staging.config.ts` trên giả lập Pixel 7: chơi với máy, tạo phòng,
+người thứ hai vào bằng link mời. Chạy tay: `STAGING_URL=https://tanthinh1.github.io/game-uno-online/ pnpm exec playwright test -c playwright.staging.config.ts`.
