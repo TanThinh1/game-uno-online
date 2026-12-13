@@ -1,0 +1,24 @@
+import { Application } from "pixi.js";
+
+let appPromise: Promise<Application> | null = null;
+
+/**
+ * Một ứng dụng PixiJS cho cả trang, dùng lại mỗi khi vào bàn. Tạo rồi huỷ liên tục
+ * (React StrictMode gắn component hai lần) làm hai lần khởi tạo WebGL chạy chồng nhau
+ * và đôi khi bàn không hiện.
+ */
+export function getPixiApp(): Promise<Application> {
+  appPromise ??= (async () => {
+    const app = new Application();
+    await app.init({
+      // WebGL chạy rộng nhất trên điện thoại; tránh thử WebGPU trước làm chậm lúc mở bàn.
+      preference: "webgl",
+      background: "#1B1640",
+      antialias: true,
+      autoDensity: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+    });
+    return app;
+  })();
+  return appPromise;
+}

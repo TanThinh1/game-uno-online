@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Application } from "pixi.js";
+import { getPixiApp } from "../game/pixiApp";
 import { TableScene } from "../game/TableScene";
 import { useGame } from "../game/store";
 
@@ -10,21 +10,16 @@ export function TableCanvas({ onPlayCard }: { onPlayCard: (cardId: number) => vo
   playRef.current = onPlayCard;
 
   useEffect(() => {
-    const app = new Application();
     let scene: TableScene | null = null;
     let unsub: (() => void) | null = null;
     let cancelled = false;
-    void app
-      .init({
-        resizeTo: host.current!,
-        background: "#1B1640",
-        antialias: true,
-        autoDensity: true,
-        resolution: Math.min(window.devicePixelRatio || 1, 2),
-      })
-      .then(() => {
-        if (cancelled) return app.destroy(true);
-        host.current!.appendChild(app.canvas);
+    getPixiApp()
+      .then((app) => {
+        const el = host.current;
+        if (cancelled || !el) return;
+        el.appendChild(app.canvas);
+        app.resizeTo = el;
+        app.resize();
         scene = new TableScene(app, { onPlayCard: (id) => playRef.current(id) });
         const sync = () => {
           const s = useGame.getState();
@@ -39,12 +34,12 @@ export function TableCanvas({ onPlayCard }: { onPlayCard: (cardId: number) => vo
         unsub = useGame.subscribe((s, prev) => {
           if (s.snap !== prev.snap || s.lobby !== prev.lobby || s.pendingEvents.length) sync();
         });
-      });
+      })
+      .catch((e: unknown) => console.error("Không khởi tạo được bàn chơi", e));
     return () => {
       cancelled = true;
       unsub?.();
       scene?.destroy();
-      if (app.renderer) app.destroy(true, { children: true });
     };
   }, []);
 

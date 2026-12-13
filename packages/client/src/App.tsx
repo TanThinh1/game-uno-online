@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { resumeSavedSession } from "./game/net";
+import { getPixiApp } from "./game/pixiApp";
 import { useGame } from "./game/store";
 import { Home } from "./screens/Home";
 import { Lobby } from "./screens/Lobby";
@@ -13,6 +14,8 @@ export function App() {
   useEffect(() => {
     // Tải lại trang giữa ván thì vào lại đúng ghế.
     void resumeSavedSession();
+    // Khởi tạo WebGL ngay khi mở trang, để lúc vào bàn không phải chờ.
+    getPixiApp().catch((e: unknown) => console.error("Không khởi tạo được đồ hoạ", e));
   }, []);
 
   let screen;

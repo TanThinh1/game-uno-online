@@ -61,9 +61,12 @@ export class TableScene {
   ) {
     this.m = tableMetrics(app.screen.width, app.screen.height);
     app.stage.addChild(this.table, this.timerRing, this.fx);
-    app.ticker.add((t) => this.tick(t.deltaMS));
-    app.renderer.on("resize", () => this.render());
+    app.ticker.add(this.onTick);
+    app.renderer.on("resize", this.onResize);
   }
+
+  private readonly onTick = (t: { deltaMS: number }) => this.tick(t.deltaMS);
+  private readonly onResize = () => this.render();
 
   setState(snap: SeatSnapshot | null, lobby: LobbyInfo | null, skew: number) {
     if (snap?.view.seat !== this.snap?.view.seat) this.selected = null;
@@ -411,7 +414,14 @@ export class TableScene {
     g.stroke({ width: 4, color: frac < 0.3 ? 0xe0457b : 0xffd166 });
   }
 
+  /** Gỡ khỏi ứng dụng PixiJS dùng chung (ứng dụng được giữ lại cho lần vào bàn sau). */
   destroy() {
     this.tweens = [];
+    this.app.ticker.remove(this.onTick);
+    this.app.renderer.off("resize", this.onResize);
+    for (const layer of [this.table, this.timerRing, this.fx]) {
+      this.app.stage.removeChild(layer);
+      layer.destroy({ children: true });
+    }
   }
 }

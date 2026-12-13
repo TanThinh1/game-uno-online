@@ -34,7 +34,7 @@ test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại t
   await lan.getByRole("button", { name: "Bắt đầu" }).click();
 
   for (const p of [lan, minh]) {
-    await expect(p.getByTestId("table").locator("canvas")).toBeVisible();
+    await expect(p.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 });
     await expect(p.locator(".status")).toContainText("Lượt của");
     await expect(hand(p).first()).toBeAttached();
   }
@@ -42,7 +42,7 @@ test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại t
   // Minh tải lại trang giữa ván: vào lại đúng ghế, vẫn thấy bài của mình.
   const before = await hand(minh).allTextContents();
   await minh.reload();
-  await expect(minh.getByTestId("table").locator("canvas")).toBeVisible();
+  await expect(minh.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 });
   await expect(hand(minh).first()).toBeAttached();
   const after = await hand(minh).allTextContents();
   // Trong lúc tải lại có thể đã tới lượt Minh và bị rút thêm, nhưng bài cũ phải còn đủ.
@@ -52,10 +52,12 @@ test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại t
 });
 
 test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto("/");
   await page.getByLabel("Tên của bạn").fill("Hà");
   await page.getByRole("button", { name: "Chơi với máy" }).click();
-  await expect(page.getByTestId("table").locator("canvas")).toBeVisible();
+  // Máy CI không có GPU (WebGL giả lập), khởi tạo bàn có thể mất vài giây khi chạy song song.
+  await expect(page.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 });
   // Đợi đến lượt mình và có lá đánh được (rút nếu cần).
   const playable = hand(page).and(page.locator(":enabled"));
   await expect(async () => {
@@ -65,6 +67,9 @@ test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => 
       if (await draw.count()) await draw.click();
       const pass = page.getByRole("button", { name: "Bỏ lượt" });
       if (await pass.count()) await pass.click();
+      // Bị phạt (Rút 2, Đổi màu rút 4): chấp nhận để tới lượt sau.
+      const accept = page.getByRole("button", { name: /^Chấp nhận/ });
+      if (await accept.count()) await accept.click();
     }
     expect(mine && (await playable.count()) > 0).toBe(true);
   }).toPass({ timeout: 60_000, intervals: [500] });
