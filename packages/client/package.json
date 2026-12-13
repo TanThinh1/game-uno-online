@@ -15,7 +15,10 @@
     "pixi.js": "^8.23.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.0",
+    "@colyseus/sdk": "^0.18.10",
+    "@gamebai/server": "workspace:*",
+    "@gamebai/bot": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

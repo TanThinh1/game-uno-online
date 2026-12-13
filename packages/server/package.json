@@ -14,9 +14,13 @@
     "@colyseus/schema": "^5.0.53",
     "@colyseus/ws-transport": "^0.18.5",
     "@gamebai/core": "workspace:*",
-    "@gamebai/shared-types": "workspace:*"
+    "@gamebai/shared-types": "workspace:*",
+    "@gamebai/bot": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.23.16"
+  },
+  "exports": {
+    "./protocol": "./src/protocol.ts"
   }
 }

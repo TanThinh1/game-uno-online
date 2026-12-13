@@ -104,4 +104,57 @@ describe("phòng ban_choi", () => {
     await guest.leave();
     await host.leave();
   }, 30_000);
+
+  it("2 người và 2 máy chơi trọn 1 ván qua mạng", async () => {
+    const host = await new Client(url).create(ROOM_NAME, { name: "A", seed: 21, fastBots: true });
+    const guest = await new Client(url).joinById(host.roomId, { name: "B" });
+    const a = autoPlay(host);
+    const b = autoPlay(guest);
+    await waitFor(() => a.lobby()?.players.length === 2);
+    host.send("setRules", { rules: { targetScore: 0 } });
+    host.send("setBots", { count: 2 });
+    await waitFor(() => a.lobby()?.players.length === 4);
+    expect(a.lobby()!.players.map((p) => p.bot)).toEqual([null, null, "thuong", "thuong"]);
+    host.send("start", {});
+    await waitFor(() => a.lobby()?.phase === "matchOver", 60_000);
+    expect(a.errors).toEqual([]);
+    expect(b.errors).toEqual([]);
+    await guest.leave();
+    await host.leave();
+  }, 70_000);
+
+  it("rớt mạng giữa ván: giữ ghế, kết nối lại bằng token thì nhận lại bài của mình", async () => {
+    const host = await new Client(url).create(ROOM_NAME, { name: "A", seed: 5 });
+    const guestClient = new Client(url);
+    const guest = await guestClient.joinById(host.roomId, { name: "B" });
+    guest.reconnection.enabled = false;
+    const a = autoPlay(host);
+    let guestView: SeatSnapshot | null = null;
+    guest.onMessage("view", (v: SeatSnapshot) => (guestView = v));
+    guest.onMessage("lobby", () => {});
+    guest.onMessage("events", () => {});
+    guest.onMessage("players", () => {});
+    await waitFor(() => a.lobby()?.players.length === 2);
+    host.send("start", {});
+    await waitFor(() => guestView !== null);
+    const token = guest.reconnectionToken;
+    const hand = (guestView as SeatSnapshot | null)!.view.hand.length;
+    await guest.leave(false);
+    await waitFor(() => a.lobby()?.players[1]?.connected === false);
+
+    const back = await new Client(url).reconnect(token);
+    let view: SeatSnapshot | null = null;
+    back.onMessage("view", (v: SeatSnapshot) => (view = v));
+    back.onMessage("lobby", () => {});
+    back.onMessage("events", () => {});
+    back.onMessage("players", () => {});
+    back.send("sync", {});
+    await waitFor(() => view !== null);
+    expect(view!.view.seat).toBe(1);
+    expect(view!.view.hand.length).toBeGreaterThanOrEqual(hand - 1);
+    await waitFor(() => a.lobby()?.players[1]?.connected === true);
+    await back.leave();
+    await waitFor(() => a.lobby()?.players[1]?.autoplay === true);
+    await host.leave();
+  }, 30_000);
 });

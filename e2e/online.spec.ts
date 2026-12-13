@@ -1,0 +1,76 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** Lá còn trên tay (đọc từ danh sách cho trình đọc màn hình, khớp với bàn PixiJS). */
+const hand = (page: Page) => page.getByTestId("hand-card");
+
+test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại trang vẫn giữ ghế", async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const lan = await (await browser.newContext()).newPage();
+  const minh = await (await browser.newContext()).newPage();
+  for (const p of [lan, minh]) p.on("pageerror", (e) => errors.push(e.message));
+
+  await lan.goto("/");
+  await lan.getByLabel("Tên của bạn").fill("Lan");
+  await lan.getByRole("button", { name: "Tạo phòng mới" }).click();
+  const code = (await lan.getByTestId("room-code").textContent())!.trim();
+  expect(code).toMatch(/^[A-Z0-9]{6}$/);
+  await expect(lan).toHaveURL(new RegExp(`/p/${code}$`));
+
+  // Người thứ hai mở link mời: mã phòng điền sẵn.
+  await minh.goto(`/p/${code}`);
+  await expect(minh.getByLabel("Mã phòng")).toHaveValue(code);
+  await minh.getByLabel("Tên của bạn").fill("Minh");
+  await minh.getByRole("button", { name: "Vào", exact: true }).click();
+  await expect(minh.getByText("Người chơi (2/6)")).toBeVisible();
+  await minh.getByRole("button", { name: "Sẵn sàng" }).click();
+  await expect(lan.getByText("Sẵn sàng", { exact: true })).toBeVisible();
+
+  // Chủ phòng thêm 2 máy lấp chỗ rồi bắt đầu.
+  await lan.getByRole("button", { name: "Thêm máy" }).click();
+  await lan.getByRole("button", { name: "Thêm máy" }).click();
+  await expect(minh.getByText("Người chơi (4/6)")).toBeVisible();
+  await lan.getByRole("button", { name: "Bắt đầu" }).click();
+
+  for (const p of [lan, minh]) {
+    await expect(p.getByTestId("table").locator("canvas")).toBeVisible();
+    await expect(p.locator(".status")).toContainText("Lượt của");
+    await expect(hand(p).first()).toBeAttached();
+  }
+
+  // Minh tải lại trang giữa ván: vào lại đúng ghế, vẫn thấy bài của mình.
+  const before = await hand(minh).allTextContents();
+  await minh.reload();
+  await expect(minh.getByTestId("table").locator("canvas")).toBeVisible();
+  await expect(hand(minh).first()).toBeAttached();
+  const after = await hand(minh).allTextContents();
+  // Trong lúc tải lại có thể đã tới lượt Minh và bị rút thêm, nhưng bài cũ phải còn đủ.
+  expect(after.length).toBeGreaterThanOrEqual(before.length - 1);
+  await expect(lan.getByText("Mất kết nối")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Tên của bạn").fill("Hà");
+  await page.getByRole("button", { name: "Chơi với máy" }).click();
+  await expect(page.getByTestId("table").locator("canvas")).toBeVisible();
+  // Đợi đến lượt mình và có lá đánh được (rút nếu cần).
+  const playable = hand(page).and(page.locator(":enabled"));
+  await expect(async () => {
+    const mine = (await page.locator(".status").textContent())?.startsWith("Lượt của bạn");
+    if (mine && (await playable.count()) === 0) {
+      const draw = page.getByRole("button", { name: "Rút", exact: true });
+      if (await draw.count()) await draw.click();
+      const pass = page.getByRole("button", { name: "Bỏ lượt" });
+      if (await pass.count()) await pass.click();
+    }
+    expect(mine && (await playable.count()) > 0).toBe(true);
+  }).toPass({ timeout: 60_000, intervals: [500] });
+  const count = await hand(page).count();
+  await playable.first().dispatchEvent("click");
+  const picker = page.getByRole("dialog", { name: "Chọn màu" });
+  if (await picker.count()) await picker.getByRole("button").first().click();
+  await expect(hand(page)).toHaveCount(count - 1);
+});

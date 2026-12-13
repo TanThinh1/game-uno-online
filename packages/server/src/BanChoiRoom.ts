@@ -6,10 +6,16 @@ import { GameTable, TableError } from "./table.js";
 /** Mã phòng đang dùng trên tiến trình server này. */
 const activeCodes = new Set<string>();
 
+/** Giữ ghế chờ kết nối lại: ở sảnh ngắn, đang chơi dài (bot đánh thay sau 60 giây). */
+export const RECONNECT_SECONDS_LOBBY = 30;
+export const RECONNECT_SECONDS_PLAYING = 600;
+
 export interface CreateOptions {
   name?: string;
   /** Seed cố định, chỉ dùng cho kiểm thử. */
   seed?: number;
+  /** Máy đánh ngay không chờ, chỉ dùng cho kiểm thử. */
+  fastBots?: boolean;
 }
 
 /**
@@ -26,12 +32,14 @@ export class BanChoiRoom extends Room {
     activeCodes.add(code);
     this.roomId = code;
     this.setMetadata({ code });
-    const seed = process.env.NODE_ENV !== "production" ? options.seed : undefined;
+    const testing = process.env.NODE_ENV !== "production";
+    const seed = testing ? options.seed : undefined;
+    const fast = testing && options.fastBots === true;
     this.table = new GameTable(
       code,
       { setTimeout: (fn, ms) => this.clock.setTimeout(fn, ms) },
       { send: (sessionId, type, payload) => this.clientById(sessionId)?.send(type, payload) },
-      { seed },
+      { seed, ...(fast ? { botDelayMs: () => 20 } : {}) },
     );
 
     for (const type of CLIENT_INTENT_TYPES) {
@@ -42,6 +50,8 @@ export class BanChoiRoom extends Room {
       });
     }
     this.onMessage("ping", (client) => client.send("pong", { at: Date.now() }));
+    // Client gửi "sync" sau khi gắn xong bộ nghe tin để nhận lại toàn bộ trạng thái.
+    this.onMessage("sync", (client) => this.table.sendFullState(client.sessionId));
   }
 
   override onJoin(client: Client, options: { name?: string } = {}) {
@@ -55,6 +65,18 @@ export class BanChoiRoom extends Room {
     this.broadcast("players", { count: this.clients.length }, { except: client });
   }
 
+  /** Rớt mạng (không chủ động rời): giữ ghế để kết nối lại bằng reconnectionToken. */
+  override onDrop(client: Client) {
+    this.table.disconnect(client.sessionId);
+    const seconds = this.table.match ? RECONNECT_SECONDS_PLAYING : RECONNECT_SECONDS_LOBBY;
+    this.allowReconnection(client, seconds);
+  }
+
+  override onReconnect(client: Client) {
+    this.table.reconnect(client.sessionId);
+  }
+
+  /** Rời hẳn: chủ động rời hoặc hết hạn kết nối lại. */
   override onLeave(client: Client) {
     this.table.leave(client.sessionId);
     this.broadcast("players", { count: this.clients.length });
