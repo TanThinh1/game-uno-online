@@ -41,6 +41,34 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Kiểm tra bản vừa triển khai: đánh thức server Render rồi chơi thử bằng Playwright.
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    env:
+      SERVER_HTTP: ${{ vars.STAGING_SERVER_HTTP || 'https://bai-cau-vong-staging.onrender.com' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Đánh thức server (gói miễn phí ngủ khi không ai chơi)
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 20 "$SERVER_HTTP/__healthcheck"; then echo; echo "server sẵn sàng"; exit 0; fi
+            sleep 10
+          done
+          echo "server không trả lời sau 5 phút"; exit 1
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright test -c playwright.staging.config.ts
+        env:
+          STAGING_URL: ${{ needs.deploy.outputs.page_url }}
