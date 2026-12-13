@@ -18,12 +18,41 @@ export type ClientIntent =
   | { t: "challenge" }
   | { t: "acceptPenalty" }
   | { t: "swapWith"; targetSeat: number }
+  | { t: "jumpIn"; cardId: number; chosenColor?: CardColor }
   | { t: "emote"; emoteId: string };
+
+/** Mọi loại ý định, để server đăng ký onMessage cho từng loại. */
+export const CLIENT_INTENT_TYPES = [
+  "ready",
+  "setRules",
+  "setBots",
+  "start",
+  "play",
+  "draw",
+  "pass",
+  "callLastCard",
+  "catchLastCard",
+  "challenge",
+  "acceptPenalty",
+  "swapWith",
+  "jumpIn",
+  "emote",
+] as const satisfies readonly ClientIntent["t"][];
 
 export type ClientIntentType = ClientIntent["t"];
 
 export type ServerEvent =
   { t: "error"; code: string; message: string } | { t: "emote"; seat: number; emoteId: string };
+
+/**
+ * Tên tin nhắn server gửi xuống (payload chi tiết ở packages/server/src/table.ts):
+ * - "lobby": thông tin sảnh, bảng điểm (giống nhau cho mọi người)
+ * - "view": góc nhìn riêng + hành động hợp lệ + hạn giờ lượt
+ * - "events": các sự kiện công khai vừa xảy ra
+ * - "error": hành động bị từ chối { code, message }
+ */
+export const SERVER_MESSAGE_TYPES = ["lobby", "view", "events", "error"] as const;
+export type ServerMessageType = (typeof SERVER_MESSAGE_TYPES)[number];
 
 export const ROOM_NAME = "ban_choi" as const;
 export const ROOM_CODE_LENGTH = 6;

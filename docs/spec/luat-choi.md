@@ -158,21 +158,41 @@ quay lại (chi tiết ở luồng 7).
 Hành động gửi vào `applyAction(state, action)`:
 `play(cardId, chosenColor?)`, `draw`, `pass`, `callLastCard`, `catchLastCard(targetSeat)`,
 `challenge`, `acceptPenalty`, `swapWith(targetSeat)`, `jumpIn(cardId)`.
+Server gửi thêm hai hành động hệ thống theo đồng hồ: `timeout` (hết giờ lượt) và
+`closeLastCardWindow` (hết 3 giây bắt lỗi).
 
 Hành động sai trả về lỗi, trạng thái không đổi:
 
-| Mã lỗi               | Khi nào                                      |
-| -------------------- | -------------------------------------------- |
-| `NOT_YOUR_TURN`      | Hành động lượt khi chưa đến lượt             |
-| `CARD_NOT_IN_HAND`   | Đánh lá không có trên tay                    |
-| `ILLEGAL_CARD`       | Lá không hợp lệ theo mục 4                   |
-| `COLOR_REQUIRED`     | Đánh Đổi màu không kèm màu                   |
-| `MUST_DRAW_FIRST`    | Bỏ lượt khi chưa rút                         |
-| `ONLY_DRAWN_CARD`    | Sau khi rút lại đánh lá khác lá vừa rút      |
-| `NO_PENDING_PENALTY` | Nghi ngờ hoặc chấp nhận khi không có ĐM4 chờ |
-| `CANNOT_CATCH`       | Bắt lỗi ngoài cửa sổ hoặc người kia đã hô    |
-| `RULE_DISABLED`      | Dùng hành động của luật mở rộng đang tắt     |
-| `ROUND_OVER`         | Hành động khi ván đã kết thúc                |
+| Mã lỗi               | Khi nào                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| `NOT_YOUR_TURN`      | Hành động lượt khi chưa đến lượt                                                      |
+| `CARD_NOT_IN_HAND`   | Đánh lá không có trên tay                                                             |
+| `ILLEGAL_CARD`       | Lá không hợp lệ theo mục 4                                                            |
+| `COLOR_REQUIRED`     | Đánh Đổi màu không kèm màu                                                            |
+| `MUST_DRAW_FIRST`    | Bỏ lượt khi chưa rút                                                                  |
+| `ONLY_DRAWN_CARD`    | Sau khi rút lại đánh lá khác lá vừa rút                                               |
+| `NO_PENDING_PENALTY` | Nghi ngờ hoặc chấp nhận khi không có ĐM4 chờ                                          |
+| `CANNOT_CATCH`       | Bắt lỗi ngoài cửa sổ hoặc người kia đã hô                                             |
+| `RULE_DISABLED`      | Dùng hành động của luật mở rộng đang tắt                                              |
+| `ROUND_OVER`         | Hành động khi ván đã kết thúc                                                         |
+| `ALREADY_DRAWN`      | Rút lần thứ hai trong cùng lượt                                                       |
+| `PENDING_DECISION`   | Rút, bỏ lượt hoặc đánh chặn khi đang có phạt chờ hoặc đang phải chọn người đổi bài    |
+| `INVALID_TARGET`     | `swapWith` khi không có lượt đổi bài đang chờ, hoặc chọn chính mình/ghế không tồn tại |
+
+Ba mã cuối được thêm ở luồng 2 khi cài đặt `core`.
+
+### 12.1. Quyết định cài đặt (luồng 2)
+
+- Đang có phạt chờ mà người chơi bấm **Rút** thì coi như **chấp nhận phạt**.
+- Đang có phạt chờ mà đánh lá không dồn được thì lỗi `ILLEGAL_CARD`.
+- Hô "Một lá!" không có tác dụng khi đang có phạt chờ hoặc đang chọn người đổi bài.
+- Sau khi đánh lá 7 (luật 7-0), cửa sổ bắt lỗi chưa mở vì tay sắp đổi; có 1 lá sau khi đổi thì không phải hô.
+- Luật cộng dồn có thể làm hai người cùng hết bài trước khi phạt được giải quyết: người đánh lá đỉnh
+  thắng. Nếu phạt dội về người đã hết bài, người đó rút và ván tiếp tục.
+- Cửa sổ bắt lỗi đóng ở hành động lượt đầu tiên của bất kỳ ai sau đó (kể cả đánh chặn), hoặc khi server
+  gửi `closeLastCardWindow` sau 3 giây.
+- TH32 (lá cuối là ĐM4 đánh lén) không xảy ra tự nhiên: đánh lén nghĩa là còn lá cùng màu trên tay, nên
+  ĐM4 không thể là lá cuối. Kiểm thử dựng trạng thái trực tiếp để chắc `core` vẫn xử lý đúng.
 
 ## 13. Bất biến (kiểm thử thuộc tính)
 
