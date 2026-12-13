@@ -1,11 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { BRAND, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@gamebai/shared-types";
-import { createRoom, joinRoom, playWithBots, savedName } from "../game/net";
+import { createRoom, joinRoom, playWithBots, savedName, wakeServer } from "../game/net";
+import { appPath, codeFromPath } from "../game/paths";
 
-/** Mã phòng trong link mời dạng /p/ABC234. */
 function codeFromUrl(): string {
-  const m = location.pathname.match(/^\/p\/([A-Za-z0-9]+)/);
-  return m ? m[1]!.toUpperCase() : "";
+  return codeFromPath(location.pathname);
 }
 
 const CODE_RE = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`);
@@ -15,6 +14,7 @@ export function Home({ connecting }: { connecting: boolean }) {
   const [code, setCode] = useState(codeFromUrl);
   const cleanName = name.trim();
   const codeOk = CODE_RE.test(code);
+  const server = useServerStatus();
 
   const join = (e: FormEvent) => {
     e.preventDefault();
@@ -23,7 +23,7 @@ export function Home({ connecting }: { connecting: boolean }) {
 
   return (
     <main className="screen home">
-      <img src="/logo.svg" alt="" width={96} height={96} className="logo" />
+      <img src={appPath("logo.svg")} alt="" width={96} height={96} className="logo" />
       <h1>{BRAND.gameName}</h1>
       <p className="tagline">Game bài đổi màu chơi cùng bạn bè</p>
 
@@ -71,6 +71,34 @@ export function Home({ connecting }: { connecting: boolean }) {
       </button>
       {!cleanName && <p className="hint">Nhập tên để bắt đầu.</p>}
       {connecting && <p className="hint">Đang kết nối…</p>}
+      {server === "waking" && (
+        <p className="hint" role="status">
+          Máy chủ đang khởi động, chờ khoảng một phút…
+        </p>
+      )}
+      {server === "down" && (
+        <p className="hint" role="alert">
+          Chưa kết nối được máy chủ. Thử tải lại trang sau ít phút.
+        </p>
+      )}
     </main>
   );
+}
+
+/** Đánh thức server ngay khi mở trang; chỉ báo "đang khởi động" khi chờ quá 1,5 giây. */
+function useServerStatus() {
+  const [status, setStatus] = useState<"checking" | "waking" | "ready" | "down">("checking");
+  useEffect(() => {
+    let done = false;
+    const slow = setTimeout(() => {
+      if (!done) setStatus("waking");
+    }, 1500);
+    void wakeServer().then((ok) => {
+      done = true;
+      clearTimeout(slow);
+      setStatus(ok ? "ready" : "down");
+    });
+    return () => clearTimeout(slow);
+  }, []);
+  return status;
 }

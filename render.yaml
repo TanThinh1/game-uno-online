@@ -1,0 +1,18 @@
+# Server staging trên Render (gói miễn phí). Tạo bằng Blueprint: render.com → New → Blueprint →
+# chọn repo này. Render tự triển khai lại mỗi khi main có commit mới.
+services:
+  - type: web
+    name: bai-cau-vong-staging
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile
+    startCommand: pnpm --filter @gamebai/server start
+    healthCheckPath: /__healthcheck
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HUSKY
+        value: "0"

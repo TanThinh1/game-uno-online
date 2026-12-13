@@ -3,6 +3,7 @@ import type { GameEvent } from "@gamebai/core";
 import type { LobbyInfo, SeatSnapshot } from "@gamebai/server/protocol";
 import { ROOM_NAME, type ClientIntent } from "@gamebai/shared-types";
 import { describeEvent } from "./describe";
+import { appPath } from "./paths";
 import { toast, useGame } from "./store";
 
 const SESSION_KEY = "bcv:phien";
@@ -14,6 +15,25 @@ export function serverUrl(): string {
   if (fromEnv) return fromEnv;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   return `${proto}://${location.hostname}:2567`;
+}
+
+/**
+ * Gọi /__healthcheck để đánh thức server. Bản staging chạy gói miễn phí, server ngủ khi không
+ * ai chơi và cần khoảng một phút để dậy. Trả về true khi server trả lời.
+ */
+export async function wakeServer(timeoutMs = 120_000): Promise<boolean> {
+  const url = `${serverUrl().replace(/^ws/, "http").replace(/\/$/, "")}/__healthcheck`;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.ok) return true;
+    } catch {
+      // Server chưa dậy hoặc mạng chập chờn: thử lại.
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return false;
 }
 
 export function savedName(): string {
@@ -49,7 +69,7 @@ function attach(room: Room) {
     SESSION_KEY,
     JSON.stringify({ token: room.reconnectionToken, code: room.roomId }),
   );
-  history.replaceState(null, "", `/p/${room.roomId}`);
+  history.replaceState(null, "", appPath(`p/${room.roomId}`));
 
   room.onMessage("lobby", (lobby: LobbyInfo) => useGame.setState({ lobby }));
   room.onMessage("view", (snap: SeatSnapshot | null) => {
@@ -80,7 +100,7 @@ function attach(room: Room) {
     if (useGame.getState().room !== room) return;
     sessionStorage.removeItem(SESSION_KEY);
     useGame.setState({ room: null, status: "home", lobby: null, snap: null, reconnecting: false });
-    history.replaceState(null, "", "/");
+    history.replaceState(null, "", appPath());
   });
   // Gắn xong bộ nghe tin thì xin lại toàn bộ trạng thái.
   room.send("sync", {});
@@ -155,6 +175,6 @@ export async function leaveRoom() {
   const room = useGame.getState().room;
   sessionStorage.removeItem(SESSION_KEY);
   useGame.setState({ room: null, status: "home", lobby: null, snap: null });
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", appPath());
   await room?.leave();
 }
