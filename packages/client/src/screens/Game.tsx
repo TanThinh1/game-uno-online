@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { LegalAction } from "@gamebai/core";
-import { BRAND, COLOR_META, COLORS, type CardColor } from "@gamebai/shared-types";
+import { COLOR_META, COLORS, type CardColor } from "@gamebai/shared-types";
+import { colorName, lastCardCall, useT } from "../game/i18n";
+import { useSettings } from "../game/settings";
+import { SettingsDialog } from "./Settings";
+import { Tutorial } from "./Tutorial";
 import { cardName } from "../game/cards";
 import { tableMetrics } from "../game/layout";
 import { leaveRoom, send } from "../game/net";
@@ -30,6 +34,10 @@ function useElementSize<T extends HTMLElement>() {
 }
 
 export function Game() {
+  const t = useT();
+  const [panel, setPanel] = useState<"settings" | "tutorial" | null>(() =>
+    useSettings.getState().tutorialDone ? null : "tutorial",
+  );
   const lobby = useGame((s) => s.lobby)!;
   const snap = useGame((s) => s.snap);
   const skew = useGame((s) => s.clockSkew);
@@ -44,7 +52,7 @@ export function Game() {
   const legal = snap?.legal ?? [];
   const me = lobby.players[lobby.yourSeat];
   const name = (seat: number) =>
-    seat === lobby.yourSeat ? "Bạn" : (lobby.players[seat]?.name ?? `Ghế ${seat + 1}`);
+    seat === lobby.yourSeat ? t("you") : (lobby.players[seat]?.name ?? t("seat", { n: seat + 1 }));
   const has = (type: LegalAction["type"]) => legal.find((a) => a.type === type);
 
   const playCard = (cardId: number) => {
@@ -81,27 +89,37 @@ export function Game() {
   return (
     <main className="game">
       <header className="bar game-bar">
-        <button className="icon" aria-label="Menu" onClick={() => setMenu((v) => !v)}>
+        <button className="icon" aria-label={t("menu")} onClick={() => setMenu((v) => !v)}>
           ≡
         </button>
         <span>
-          Ván {lobby.roundNumber} · {name(leader)} {lobby.scores[leader] ?? 0} điểm
+          {t("roundInfo", {
+            n: lobby.roundNumber,
+            name: name(leader),
+            score: lobby.scores[leader] ?? 0,
+          })}
         </span>
         <span className="muted">{lobby.code}</span>
       </header>
       {menu && (
         <div className="menu">
+          <button className="btn" onClick={() => setPanel("settings")}>
+            {t("settings")}
+          </button>
+          <button className="btn" onClick={() => setPanel("tutorial")}>
+            {t("howToPlay")}
+          </button>
           <button className="btn" onClick={() => void leaveRoom()}>
-            Rời bàn
+            {t("leaveTable")}
           </button>
         </div>
       )}
-      {reconnecting && <div className="banner">Mất kết nối, đang nối lại…</div>}
+      {reconnecting && <div className="banner">{t("reconnecting")}</div>}
       {me?.autoplay && (
         <div className="banner">
-          Máy đang đánh thay bạn.{" "}
+          {t("autoplay")}{" "}
           <button className="btn small" onClick={() => send({ t: "resume" })}>
-            Tôi chơi tiếp
+            {t("resume")}
           </button>
         </div>
       )}
@@ -115,17 +133,17 @@ export function Game() {
         <div className="actions" style={{ top: m.handTop - 50 }}>
           {has("draw") && (
             <button className="btn" onClick={() => send({ t: "draw" })}>
-              Rút
+              {t("draw")}
             </button>
           )}
           {has("callLastCard") && (
             <button className="btn call" onClick={() => send({ t: "callLastCard" })}>
-              {BRAND.lastCardCall.vi}
+              {lastCardCall()}
             </button>
           )}
           {has("pass") && (
             <button className="btn" onClick={() => send({ t: "pass" })}>
-              Bỏ lượt
+              {t("pass")}
             </button>
           )}
           {catchTarget && catchTarget.type === "catchLastCard" && (
@@ -133,7 +151,7 @@ export function Game() {
               className="btn call"
               onClick={() => send({ t: "catchLastCard", targetSeat: catchTarget.targetSeat })}
             >
-              Bắt lỗi {name(catchTarget.targetSeat)}
+              {t("catch", { name: name(catchTarget.targetSeat) })}
             </button>
           )}
         </div>
@@ -142,12 +160,12 @@ export function Game() {
           {view?.phase !== "playing"
             ? ""
             : myTurn
-              ? `Lượt của bạn · ${secs} giây`
-              : `Lượt của ${name(view.current)} · ${secs} giây`}
+              ? t("yourTurn", { s: secs })
+              : t("theirTurn", { name: name(view.current), s: secs })}
         </p>
 
         {/* Bản sao bài trên tay cho trình đọc màn hình và bàn phím. */}
-        <ul className="sr-only" aria-label="Bài trên tay">
+        <ul className="sr-only" aria-label={t("handLabel")}>
           {view?.hand.map((c) => (
             <li key={c.id}>
               <button
@@ -164,32 +182,32 @@ export function Game() {
       </div>
 
       {penalty && (
-        <div className="sheet" role="dialog" aria-label="Bị phạt">
+        <div className="sheet" role="dialog" aria-label={t("penaltyTitle")}>
           <h3>
             {penalty.kind === "doimau4" && view?.lastPlayedBy !== null
-              ? `${name(view!.lastPlayedBy!)} đánh Đổi màu rút 4`
-              : `Bị phạt rút ${penalty.amount}`}
+              ? t("penaltyWild4", { name: name(view!.lastPlayedBy!) })
+              : t("penaltyTake", { n: penalty.amount })}
           </h3>
-          {playable.size > 0 && <p className="muted">Hoặc chạm lá để cộng dồn.</p>}
+          {playable.size > 0 && <p className="muted">{t("orStack")}</p>}
           <div className="row">
             <button className="btn" onClick={() => send({ t: "acceptPenalty" })}>
-              Chấp nhận (rút {penalty.amount})
+              {t("accept", { n: penalty.amount })}
             </button>
             {penalty.challengeable && (
               <button className="btn primary" onClick={() => send({ t: "challenge" })}>
-                Nghi ngờ
+                {t("challenge")}
               </button>
             )}
           </div>
           {penalty.challengeable && (
-            <p className="hint">Nghi ngờ sai: rút {penalty.amount + 2}. Đúng: người đánh rút 4.</p>
+            <p className="hint">{t("challengeHint", { wrong: penalty.amount + 2 })}</p>
           )}
         </div>
       )}
 
       {swaps.length > 0 && (
-        <div className="sheet" role="dialog" aria-label="Chọn người đổi bài">
-          <h3>Đổi bài với ai?</h3>
+        <div className="sheet" role="dialog" aria-label={t("swapTitle")}>
+          <h3>{t("swapWho")}</h3>
           <div className="grid">
             {swaps.map((a) => (
               <button
@@ -197,7 +215,8 @@ export function Game() {
                 className="btn"
                 onClick={() => send({ t: "swapWith", targetSeat: a.targetSeat })}
               >
-                {name(a.targetSeat)} ({view?.players[a.targetSeat]?.handCount} lá)
+                {name(a.targetSeat)} (
+                {t("cardsCount", { n: view?.players[a.targetSeat]?.handCount ?? 0 })})
               </button>
             ))}
           </div>
@@ -209,10 +228,10 @@ export function Game() {
           <div
             className="dialog"
             role="dialog"
-            aria-label="Chọn màu"
+            aria-label={t("pickColor")}
             onClick={(e) => e.stopPropagation()}
           >
-            <h3>Chọn màu</h3>
+            <h3>{t("pickColor")}</h3>
             <div className="grid">
               {COLORS.map((c) => (
                 <button
@@ -221,7 +240,7 @@ export function Game() {
                   style={{ background: COLOR_META[c].hex }}
                   onClick={() => pickColor(c)}
                 >
-                  {COLOR_META[c].vi} {SYMBOLS[COLOR_META[c].symbol]}
+                  {colorName(c)} {SYMBOLS[COLOR_META[c].symbol]}
                 </button>
               ))}
             </div>
@@ -230,6 +249,8 @@ export function Game() {
       )}
 
       {over && <RoundOver />}
+      {panel === "settings" && <SettingsDialog onClose={() => setPanel(null)} />}
+      {panel === "tutorial" && <Tutorial onClose={() => setPanel(null)} />}
     </main>
   );
 }
@@ -242,6 +263,7 @@ const SYMBOLS: Record<string, string> = {
 };
 
 function RoundOver() {
+  const t = useT();
   const lobby = useGame((s) => s.lobby)!;
   const snap = useGame((s) => s.snap);
   const view = snap?.view;
@@ -250,28 +272,28 @@ function RoundOver() {
   const matchOver = lobby.phase === "matchOver";
   const winner = view?.winner ?? null;
   const name = (seat: number) =>
-    seat === lobby.yourSeat ? "Bạn" : (lobby.players[seat]?.name ?? `Ghế ${seat + 1}`);
+    seat === lobby.yourSeat ? t("you") : (lobby.players[seat]?.name ?? t("seat", { n: seat + 1 }));
   const order = lobby.players
     .map((p) => p.seat)
     .sort((a, b) => (lobby.scores[b] ?? 0) - (lobby.scores[a] ?? 0));
 
   return (
     <div className="overlay">
-      <div className="dialog round-over" role="dialog" aria-label="Kết thúc ván">
+      <div className="dialog round-over" role="dialog" aria-label={t("roundOverTitle")}>
         <h2>
           {matchOver
-            ? `${name(lobby.matchWinner ?? winner ?? 0)} thắng trận!`
+            ? t("wonMatch", { name: name(lobby.matchWinner ?? winner ?? 0) })
             : winner !== null
-              ? `${name(winner)} thắng ván!`
-              : "Hết ván"}
+              ? t("wonRound", { name: name(winner) })
+              : t("roundEnded")}
         </h2>
-        {view && <p className="muted">+{view.roundPoints} điểm</p>}
+        {view && <p className="muted">{t("points", { n: view.roundPoints })}</p>}
         <table>
           <thead>
             <tr>
-              <th>Người chơi</th>
-              <th>Bài còn</th>
-              <th>Tổng</th>
+              <th>{t("player")}</th>
+              <th>{t("cardsLeft")}</th>
+              <th>{t("total")}</th>
             </tr>
           </thead>
           <tbody>
@@ -286,18 +308,18 @@ function RoundOver() {
         </table>
         <p className="muted">
           {lobby.rules.targetScore === 0
-            ? "Chơi 1 ván"
-            : `Mục tiêu: ${lobby.rules.targetScore} điểm`}
+            ? t("oneRound")
+            : t("goal", { n: lobby.rules.targetScore })}
         </p>
         {isHost || hostAway ? (
           <button className="btn primary" onClick={() => send({ t: "start" })}>
-            {matchOver ? "Chơi trận mới" : "Ván tiếp theo"}
+            {matchOver ? t("newMatch") : t("nextRound")}
           </button>
         ) : (
-          <p className="hint">Chờ chủ phòng bắt đầu ván tiếp theo…</p>
+          <p className="hint">{t("waitHost")}</p>
         )}
         <button className="btn" onClick={() => void leaveRoom()}>
-          Về trang chủ
+          {t("home")}
         </button>
       </div>
     </div>

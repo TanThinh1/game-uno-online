@@ -3,10 +3,25 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   timeout: 30_000,
-  use: { baseURL: "http://localhost:5173", trace: "off" },
+  // Mặc định: tiếng Việt, đã xem hướng dẫn, tắt tiếng (test lần đầu tự xoá trạng thái này).
+  use: {
+    baseURL: "http://localhost:5173",
+    trace: "off",
+    locale: "vi-VN",
+    storageState: "e2e/storage.json",
+  },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
+    // Màn hình nhỏ nhất trong ma trận thiết bị (Android đời cũ, 360 px).
+    { name: "small-360", use: { ...devices["Galaxy S8"] } },
+    // Safari iPhone và Firefox: chỉ chạy khi bật E2E_ALL_BROWSERS (job riêng trên CI).
+    ...(process.env.E2E_ALL_BROWSERS
+      ? [
+          { name: "iphone-safari", use: { ...devices["iPhone 13"] } },
+          { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+        ]
+      : []),
   ],
   // Server và client chạy riêng, đợi cả hai sẵn sàng (server kiểm tra qua /__healthcheck).
   webServer: [

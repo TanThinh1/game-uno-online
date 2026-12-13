@@ -1,19 +1,21 @@
 import { MAX_PLAYERS, MIN_PLAYERS, type RuleSet } from "@gamebai/shared-types";
-import { BOT_LEVEL_NAMES, type BotLevel } from "@gamebai/bot";
+import type { BotLevel } from "@gamebai/bot";
+import { BOT_LEVEL_KEYS, useT, type MessageKey } from "../game/i18n";
 import { leaveRoom, send } from "../game/net";
 import { appPath } from "../game/paths";
 import { toast, useGame } from "../game/store";
 
-const RULE_LABELS: [keyof RuleSet, string][] = [
-  ["stackTakeCards", "Cộng dồn Rút 2 / Đổi màu rút 4"],
-  ["sevenSwapZeroRotate", "7 đổi bài, 0 xoay bài"],
-  ["jumpIn", "Đánh chặn"],
-  ["playAfterDraw", "Được đánh lá vừa rút"],
+const RULE_LABELS: [keyof RuleSet, MessageKey][] = [
+  ["stackTakeCards", "ruleStack"],
+  ["sevenSwapZeroRotate", "ruleSevenZero"],
+  ["jumpIn", "ruleJumpIn"],
+  ["playAfterDraw", "rulePlayAfterDraw"],
 ];
 
 export function Lobby() {
+  const t = useT();
   const lobby = useGame((s) => s.lobby);
-  if (!lobby) return <main className="screen">Đang vào phòng…</main>;
+  if (!lobby) return <main className="screen">{t("enteringRoom")}</main>;
   const me = lobby.players[lobby.yourSeat];
   const isHost = lobby.yourSeat === lobby.hostSeat;
   const bots = lobby.players.filter((p) => p.bot);
@@ -31,35 +33,35 @@ export function Lobby() {
   };
   const share = async () => {
     if (navigator.share) {
-      await navigator.share({ title: "Vào chơi cùng mình", url: link }).catch(() => {});
-    } else await copy(link, "Đã chép link mời");
+      await navigator.share({ title: t("shareTitle"), url: link }).catch(() => {});
+    } else await copy(link, t("copiedLink"));
   };
 
   return (
     <main className="screen lobby">
       <header className="bar">
-        <button className="icon" aria-label="Rời phòng" onClick={() => void leaveRoom()}>
+        <button className="icon" aria-label={t("leaveRoom")} onClick={() => void leaveRoom()}>
           ←
         </button>
-        <h2>Sảnh chờ</h2>
+        <h2>{t("lobby")}</h2>
         <span />
       </header>
 
       <section className="code-box">
-        <span className="muted">Mã phòng</span>
+        <span className="muted">{t("roomCode")}</span>
         <strong data-testid="room-code">{lobby.code}</strong>
       </section>
       <div className="row">
-        <button className="btn" onClick={() => void copy(lobby.code, "Đã chép mã phòng")}>
-          Sao chép mã
+        <button className="btn" onClick={() => void copy(lobby.code, t("copiedCode"))}>
+          {t("copyCode")}
         </button>
         <button className="btn" onClick={() => void share()}>
-          Chia sẻ link
+          {t("shareLink")}
         </button>
       </div>
 
       <h3>
-        Người chơi ({lobby.players.length}/{MAX_PLAYERS})
+        {t("players")} ({lobby.players.length}/{MAX_PLAYERS})
       </h3>
       <ul className="players">
         {lobby.players.map((p) => (
@@ -68,44 +70,42 @@ export function Lobby() {
             <span className="pname">{p.name}</span>
             <span className="muted">
               {p.bot
-                ? `Máy ${BOT_LEVEL_NAMES[p.bot]}`
+                ? t("botLevel", { level: t(BOT_LEVEL_KEYS[p.bot]) })
                 : p.seat === lobby.hostSeat
-                  ? "Chủ phòng"
+                  ? t("host")
                   : !p.connected
-                    ? "Mất kết nối"
+                    ? t("disconnected")
                     : p.ready
-                      ? "Sẵn sàng"
-                      : "Chưa sẵn sàng"}
+                      ? t("ready")
+                      : t("notReady")}
             </span>
           </li>
         ))}
-        {lobby.players.length < MAX_PLAYERS && (
-          <li className="empty">Ghế trống: mời bạn hoặc thêm máy</li>
-        )}
+        {lobby.players.length < MAX_PLAYERS && <li className="empty">{t("emptySeat")}</li>}
       </ul>
 
       {isHost && (
         <div className="bots row">
-          <span>Máy</span>
+          <span>{t("bot")}</span>
           <button
             className="icon"
-            aria-label="Bớt máy"
+            aria-label={t("removeBot")}
             disabled={bots.length === 0}
             onClick={() => send({ t: "setBots", count: bots.length - 1, level: botLevel })}
           >
             −
           </button>
-          <strong aria-label="Số máy">{bots.length}</strong>
+          <strong aria-label={t("botCount")}>{bots.length}</strong>
           <button
             className="icon"
-            aria-label="Thêm máy"
+            aria-label={t("addBot")}
             disabled={humans + bots.length >= MAX_PLAYERS}
             onClick={() => send({ t: "setBots", count: bots.length + 1, level: botLevel })}
           >
             +
           </button>
           <select
-            aria-label="Mức máy"
+            aria-label={t("botDifficulty")}
             value={botLevel}
             onChange={(e) =>
               send({
@@ -115,19 +115,21 @@ export function Lobby() {
               })
             }
           >
-            <option value="de">Dễ</option>
-            <option value="thuong">Thường</option>
-            <option value="kho">Khó</option>
+            <option value="de">{t("levelDe")}</option>
+            <option value="thuong">{t("levelThuong")}</option>
+            <option value="kho">{t("levelKho")}</option>
           </select>
         </div>
       )}
 
-      <h3>Luật mở rộng {isHost ? "" : "(chủ phòng chỉnh)"}</h3>
+      <h3>
+        {t("houseRules")} {isHost ? "" : t("hostEdits")}
+      </h3>
       <ul className="rules">
         {RULE_LABELS.map(([key, label]) => (
           <li key={key}>
             <label>
-              <span>{label}</span>
+              <span>{t(label)}</span>
               <input
                 type="checkbox"
                 role="switch"
@@ -140,7 +142,7 @@ export function Lobby() {
         ))}
         <li>
           <label>
-            <span>Giây mỗi lượt</span>
+            <span>{t("turnSeconds")}</span>
             <select
               value={lobby.rules.turnSeconds}
               disabled={!isHost}
@@ -158,7 +160,7 @@ export function Lobby() {
         </li>
         <li>
           <label>
-            <span>Điểm thắng trận</span>
+            <span>{t("targetScore")}</span>
             <select
               value={lobby.rules.targetScore}
               disabled={!isHost}
@@ -166,7 +168,7 @@ export function Lobby() {
                 send({ t: "setRules", rules: { targetScore: Number(e.target.value) } })
               }
             >
-              <option value={0}>Chơi 1 ván</option>
+              <option value={0}>{t("oneRound")}</option>
               {[200, 300, 500].map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -184,15 +186,15 @@ export function Lobby() {
           onClick={() => send({ t: "start" })}
         >
           {lobby.players.length < MIN_PLAYERS
-            ? `Cần ${MIN_PLAYERS}–${MAX_PLAYERS} người (thêm máy hoặc mời bạn)`
-            : "Bắt đầu"}
+            ? t("needPlayers", { min: MIN_PLAYERS, max: MAX_PLAYERS })
+            : t("start")}
         </button>
       ) : (
         <button
           className={`btn sticky ${me?.ready ? "" : "primary"}`}
           onClick={() => send({ t: "ready", ready: !me?.ready })}
         >
-          {me?.ready ? "Huỷ sẵn sàng" : "Sẵn sàng"}
+          {me?.ready ? t("unready") : t("ready")}
         </button>
       )}
     </main>

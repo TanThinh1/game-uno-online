@@ -392,3 +392,53 @@ select {
   background: var(--hong);
   border-color: var(--hong);
 }
+
+/* Cài đặt và hướng dẫn (luồng 4) */
+.home-links {
+  margin-top: 8px;
+  justify-content: center;
+}
+.btn.small {
+  padding: 6px 12px;
+  font-size: 0.9rem;
+}
+.settings .setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+}
+.settings input[type="range"] {
+  width: 55%;
+}
+.tutorial {
+  text-align: center;
+}
+.tutorial p {
+  margin: 0;
+  line-height: 1.45;
+}
+.tut-demo {
+  font-size: 2.4rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 8px 0;
+}
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vien);
+}
+.dots span.on {
+  background: #ffd166;
+}
+.tutorial .row {
+  justify-content: center;
+}

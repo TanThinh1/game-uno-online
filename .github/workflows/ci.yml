@@ -39,3 +39,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+
+  # Ma trận thiết bị: Safari (WebKit, giả lập iPhone) và Firefox. Chưa chặn merge, chỉ báo kết quả.
+  e2e-browsers:
+    runs-on: ubuntu-latest
+    needs: check
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps webkit firefox
+      - run: pnpm test:e2e --project=iphone-safari --project=firefox
+        env:
+          E2E_ALL_BROWSERS: "1"

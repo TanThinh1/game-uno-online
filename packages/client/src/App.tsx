@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { setMusic } from "./game/audio";
 import { resumeSavedSession } from "./game/net";
 import { getPixiApp } from "./game/pixiApp";
 import { useGame } from "./game/store";
@@ -17,6 +18,9 @@ export function App() {
     // Khởi tạo WebGL ngay khi mở trang, để lúc vào bàn không phải chờ.
     getPixiApp().catch((e: unknown) => console.error("Không khởi tạo được đồ hoạ", e));
   }, []);
+
+  const inGame = status === "room" && !!phase && phase !== "lobby";
+  useEffect(() => setMusic(inGame ? "table" : "menu"), [inGame]);
 
   let screen;
   if (status === "room" && phase && phase !== "lobby") screen = <Game />;

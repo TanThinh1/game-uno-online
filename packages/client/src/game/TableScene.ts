@@ -1,7 +1,8 @@
 import { Container, Graphics, Text, type Application, type TextStyleOptions } from "pixi.js";
 import type { GameEvent, LegalAction } from "@gamebai/core";
 import type { LobbyInfo, SeatSnapshot } from "@gamebai/server/protocol";
-import { BRAND, COLOR_META } from "@gamebai/shared-types";
+import { COLOR_META } from "@gamebai/shared-types";
+import { colorName as colorLabel, lastCardCall, t } from "./i18n";
 import { createCardSprite } from "./cardSprite";
 import { hexToNumber } from "./cards";
 import { tableMetrics, type TableMetrics } from "./layout";
@@ -106,7 +107,7 @@ export class TableScene {
   }
 
   private name(seat: number) {
-    return this.lobby?.players[seat]?.name ?? `Ghế ${seat + 1}`;
+    return this.lobby?.players[seat]?.name ?? t("seat", { n: seat + 1 });
   }
 
   /** Đối thủ xếp theo vòng cung phía trên, theo thứ tự ghế sau mình. */
@@ -166,8 +167,8 @@ export class TableScene {
     c.addChild(countText);
 
     const tags: string[] = [];
-    if (player?.autoplay) tags.push("Máy đánh thay");
-    else if (player && !player.connected) tags.push("Mất kết nối");
+    if (player?.autoplay) tags.push(t("botPlaying"));
+    else if (player && !player.connected) tags.push(t("disconnected"));
     const label = new Text({
       text: this.name(seat) + (tags.length ? `\n${tags.join(" · ")}` : ""),
       style: { ...TEXT_STYLE, fontSize: 12, align: "center" },
@@ -179,7 +180,7 @@ export class TableScene {
     const w = view.lastCardWindow;
     if (count === 1 && w?.seat === seat && w.called) {
       const tag = new Text({
-        text: BRAND.lastCardCall.vi,
+        text: lastCardCall(),
         style: { ...TEXT_STYLE, fontSize: 11, fontWeight: "700", fill: 0xffd166 },
       });
       tag.anchor.set(0.5);
@@ -203,7 +204,7 @@ export class TableScene {
       this.table.addChild(back);
     }
     const pileLabel = new Text({
-      text: `Bộ rút (${view.drawPileCount})`,
+      text: t("drawPile", { n: view.drawPileCount }),
       style: { ...TEXT_STYLE, fontSize: 11, fill: 0xc9c3f0 },
     });
     pileLabel.anchor.set(0.5, 0);
@@ -221,10 +222,10 @@ export class TableScene {
     top.position.set(this.discardPos.x, this.discardPos.y);
     this.table.addChild(top);
 
-    const colorName = view.currentColor ? COLOR_META[view.currentColor].vi : "Tự do";
-    const dir = view.direction === 1 ? "↻ Chiều kim đồng hồ" : "↺ Ngược chiều";
+    const colorName = view.currentColor ? colorLabel(view.currentColor) : t("anyColor");
+    const dir = view.direction === 1 ? t("clockwise") : t("counterClockwise");
     const info = new Text({
-      text: `Màu: ${colorName}   ${dir}`,
+      text: t("colorInfo", { color: colorName, dir }),
       style: { ...TEXT_STYLE, fontSize: 12, fill: 0xc9c3f0 },
     });
     info.anchor.set(0.5, 0);
@@ -233,7 +234,7 @@ export class TableScene {
 
     if (view.pendingPenalty) {
       const p = new Text({
-        text: `Phạt +${view.pendingPenalty.amount}`,
+        text: t("penaltyPlus", { n: view.pendingPenalty.amount }),
         style: { ...TEXT_STYLE, fontSize: 15, fontWeight: "800", fill: 0xffd166 },
       });
       p.anchor.set(0.5, 1);
@@ -311,14 +312,14 @@ export class TableScene {
           });
         }
       } else if (e.type === "called") {
-        this.floatText(BRAND.lastCardCall.vi, this.seatPos.get(e.seat), 0xffd166);
+        this.floatText(lastCardCall(), this.seatPos.get(e.seat), 0xffd166);
       } else if (e.type === "caught") {
-        this.floatText("Bắt lỗi!", this.seatPos.get(e.targetSeat), 0xe0457b);
+        this.floatText(t("fxCaught"), this.seatPos.get(e.targetSeat), 0xe0457b);
       } else if (e.type === "skipped") {
-        this.floatText("Mất lượt", this.seatPos.get(e.seat), 0xc9c3f0);
+        this.floatText(t("fxSkipped"), this.seatPos.get(e.seat), 0xc9c3f0);
       } else if (e.type === "challenged") {
         this.floatText(
-          e.success ? "Nghi ngờ đúng!" : "Nghi ngờ sai!",
+          e.success ? t("fxChallengeOk") : t("fxChallengeFail"),
           this.seatPos.get(e.seat),
           0xffd166,
         );

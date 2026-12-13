@@ -1,4 +1,5 @@
-import { CARD_KIND_NAMES, COLOR_META, type Card, type CardColor } from "@gamebai/shared-types";
+import type { Card, CardColor } from "@gamebai/shared-types";
+import { colorName, kindName, t } from "./i18n";
 
 /** Ký hiệu in giữa lá (ngắn, đọc được trên điện thoại). */
 export function cardGlyph(card: Card): string {
@@ -14,12 +15,12 @@ export function cardGlyph(card: Card): string {
 /** Tên đầy đủ để đọc cho trình đọc màn hình và nhật ký ván. */
 export function cardName(card: Card, chosenColor?: CardColor | null): string {
   if (card.type === "wild") {
-    const name = CARD_KIND_NAMES[card.kind].vi;
-    return chosenColor ? `${name} (chọn ${COLOR_META[chosenColor].vi})` : name;
+    const name = kindName(card.kind);
+    return chosenColor ? t("chosenColor", { name, color: colorName(chosenColor) }) : name;
   }
-  const color = COLOR_META[card.color].vi;
+  const color = colorName(card.color);
   if (card.type === "number") return `${color} ${card.value}`;
-  return `${color} ${CARD_KIND_NAMES[card.kind].vi}`;
+  return `${color} ${kindName(card.kind)}`;
 }
 
 export function hexToNumber(hex: string): number {

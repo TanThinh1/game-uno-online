@@ -1,17 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { BRAND, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@gamebai/shared-types";
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@gamebai/shared-types";
+import { gameName, useT } from "../game/i18n";
 import { createRoom, joinRoom, playWithBots, savedName, wakeServer } from "../game/net";
 import { appPath, codeFromPath } from "../game/paths";
-
-function codeFromUrl(): string {
-  return codeFromPath(location.pathname);
-}
+import { useSettings } from "../game/settings";
+import { SettingsDialog } from "./Settings";
+import { Tutorial } from "./Tutorial";
 
 const CODE_RE = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`);
 
 export function Home({ connecting }: { connecting: boolean }) {
+  const t = useT();
+  const lang = useSettings((s) => s.lang);
   const [name, setName] = useState(savedName);
-  const [code, setCode] = useState(codeFromUrl);
+  const [code, setCode] = useState(() => codeFromPath(location.pathname));
+  const [panel, setPanel] = useState<"settings" | "tutorial" | null>(null);
   const cleanName = name.trim();
   const codeOk = CODE_RE.test(code);
   const server = useServerStatus();
@@ -24,15 +27,15 @@ export function Home({ connecting }: { connecting: boolean }) {
   return (
     <main className="screen home">
       <img src={appPath("logo.svg")} alt="" width={96} height={96} className="logo" />
-      <h1>{BRAND.gameName}</h1>
-      <p className="tagline">Game bài đổi màu chơi cùng bạn bè</p>
+      <h1>{gameName(lang)}</h1>
+      <p className="tagline">{t("tagline")}</p>
 
       <label className="field">
-        <span>Tên của bạn</span>
+        <span>{t("yourName")}</span>
         <input
           value={name}
           maxLength={20}
-          placeholder="Ví dụ: Lan"
+          placeholder={t("namePlaceholder")}
           autoComplete="nickname"
           onChange={(e) => setName(e.target.value)}
         />
@@ -43,22 +46,22 @@ export function Home({ connecting }: { connecting: boolean }) {
         disabled={!cleanName || connecting}
         onClick={() => void createRoom(cleanName)}
       >
-        Tạo phòng mới
+        {t("createRoom")}
       </button>
 
-      <p className="muted">hoặc vào phòng của bạn bè</p>
+      <p className="muted">{t("orJoin")}</p>
       <form className="row" onSubmit={join}>
         <input
-          aria-label="Mã phòng"
+          aria-label={t("roomCode")}
           className="code-input"
           value={code}
           maxLength={ROOM_CODE_LENGTH}
-          placeholder="Mã phòng (6 ký tự)"
+          placeholder={t("roomCodePlaceholder")}
           autoCapitalize="characters"
           onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
         />
         <button className="btn" type="submit" disabled={!cleanName || !codeOk || connecting}>
-          Vào
+          {t("join")}
         </button>
       </form>
 
@@ -67,20 +70,32 @@ export function Home({ connecting }: { connecting: boolean }) {
         disabled={!cleanName || connecting}
         onClick={() => void playWithBots(cleanName)}
       >
-        Chơi với máy
+        {t("playBots")}
       </button>
-      {!cleanName && <p className="hint">Nhập tên để bắt đầu.</p>}
-      {connecting && <p className="hint">Đang kết nối…</p>}
+      {!cleanName && <p className="hint">{t("enterName")}</p>}
+      {connecting && <p className="hint">{t("connecting")}</p>}
       {server === "waking" && (
         <p className="hint" role="status">
-          Máy chủ đang khởi động, chờ khoảng một phút…
+          {t("serverWaking")}
         </p>
       )}
       {server === "down" && (
         <p className="hint" role="alert">
-          Chưa kết nối được máy chủ. Thử tải lại trang sau ít phút.
+          {t("serverDown")}
         </p>
       )}
+
+      <div className="row home-links">
+        <button className="btn small" onClick={() => setPanel("tutorial")}>
+          {t("howToPlay")}
+        </button>
+        <button className="btn small" onClick={() => setPanel("settings")}>
+          {t("settings")}
+        </button>
+      </div>
+
+      {panel === "settings" && <SettingsDialog onClose={() => setPanel(null)} />}
+      {panel === "tutorial" && <Tutorial onClose={() => setPanel(null)} />}
     </main>
   );
 }
