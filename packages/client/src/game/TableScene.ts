@@ -150,7 +150,7 @@ export class TableScene {
     c.addChild(g);
 
     const initial = new Text({
-      text: (this.name(seat).replace(/^Máy\s+/, "")[0] ?? "?").toUpperCase(),
+      text: (this.name(seat).replace(/^(Máy|Bot)\s+/, "")[0] ?? "?").toUpperCase(),
       style: { ...TEXT_STYLE, fontSize: 20, fontWeight: "700" },
     });
     initial.anchor.set(0.5);

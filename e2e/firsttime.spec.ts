@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { watch } from "./diagnose";
 
 // Người chơi lần đầu: chưa có cài đặt nào trên máy.
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test("lần đầu vào bàn: hiện hướng dẫn 5 bước, xem xong không hiện lại", async ({ page }) => {
   test.setTimeout(60_000);
+  const w = watch(page);
   await page.goto("/");
   await page.getByLabel("Tên của bạn").fill("Hà");
   await page.getByRole("button", { name: "Chơi với máy" }).click();
@@ -17,7 +19,9 @@ test("lần đầu vào bàn: hiện hướng dẫn 5 bước, xem xong không h
   await tut.getByRole("button", { name: "Chơi thôi" }).click();
   await expect(tut).toHaveCount(0);
   await page.reload();
-  await expect(page.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 });
+  await w.explain(
+    expect(page.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 }),
+  );
   await expect(page.getByRole("dialog", { name: "Cách chơi" })).toHaveCount(0);
 });
 

@@ -32,3 +32,22 @@ test("không tràn ngang trên trang chủ (màn 360 px trở lên)", async ({ p
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("PWA: có manifest, mở lại được trang khi mất mạng", async ({ page, context, browserName }) => {
+  // WebKit của Playwright báo "internal error" khi tải lại trang lúc giả lập mất mạng có
+  // service worker (lỗi của công cụ giả lập, Safari thật vẫn dùng bộ nhớ của service worker).
+  test.skip(browserName === "webkit", "Playwright WebKit không tải lại được khi giả lập mất mạng");
+  await page.goto("/");
+  const manifest = await page.locator('link[rel="manifest"]').getAttribute("href");
+  expect((await page.request.get(manifest!)).ok()).toBe(true);
+  // Đợi service worker cài xong và nắm quyền trang.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller)
+      await new Promise((r) => navigator.serviceWorker.addEventListener("controllerchange", r));
+  });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByLabel("Tên của bạn")).toBeVisible();
+  await context.setOffline(false);
+});

@@ -13,14 +13,16 @@
     "@colyseus/core": "^0.18.30",
     "@colyseus/schema": "^5.0.53",
     "@colyseus/ws-transport": "^0.18.5",
+    "@gamebai/bot": "workspace:*",
     "@gamebai/core": "workspace:*",
     "@gamebai/shared-types": "workspace:*",
-    "@gamebai/bot": "workspace:*"
+    "@sentry/node": "^11.27.0"
   },
   "devDependencies": {
     "tsx": "^4.23.16"
   },
   "exports": {
-    "./protocol": "./src/protocol.ts"
+    "./protocol": "./src/protocol.ts",
+    "./table": "./src/table.ts"
   }
 }

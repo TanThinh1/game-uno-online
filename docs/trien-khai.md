@@ -35,3 +35,32 @@ Tên miền thật, Cloudflare Pages hoặc giữ GitHub Pages với tên miền
 Workflow client có job `smoke`: đánh thức server Render (chờ tối đa 5 phút), rồi chạy
 `e2e-staging/` bằng `playwright.staging.config.ts` trên giả lập Pixel 7: chơi với máy, tạo phòng,
 người thứ hai vào bằng link mời. Chạy tay: `STAGING_URL=https://tanthinh1.github.io/game-uno-online/ pnpm exec playwright test -c playwright.staging.config.ts`.
+
+## Beta kín (luồng 5)
+
+Beta chạy trên staging (GitHub Pages + Render Free), chưa có tên miền riêng. Server Free ngủ sau
+15 phút không ai chơi và mất 1 đến 3 phút để dậy; trong lúc đó trang chủ báo "Máy chủ đang khởi
+động" và nút **Chơi với máy** chạy ván ngay trên trình duyệt (cùng logic bàn của server, file
+`packages/client/src/game/localRoom.ts`). Mất mạng cũng vậy.
+
+**Cài lên màn hình chính (PWA).** `public/manifest.webmanifest` và `public/sw.js`. Service worker
+lưu khung trang và tệp JS/CSS, nên mở lại được khi mất mạng. Đổi chiến lược lưu thì tăng `CACHE`
+trong `sw.js` để xoá bộ nhớ cũ.
+
+**Bắt lỗi và số liệu.** Không có khoá thì tắt hẳn, thư viện không được tải.
+
+| Ở đâu                                                           | Biến                | Lấy từ                                                                                   |
+| --------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------- |
+| GitHub → Settings → Secrets and variables → Actions → Variables | `SENTRY_DSN_CLIENT` | Sentry → dự án Browser JavaScript → Client Keys (DSN)                                    |
+| như trên                                                        | `POSTHOG_KEY`       | PostHog → Project settings → Project API key (`phc_...`)                                 |
+| như trên                                                        | `POSTHOG_HOST`      | Tuỳ chọn, mặc định `https://eu.i.posthog.com`; dự án ở Mỹ thì `https://us.i.posthog.com` |
+| như trên                                                        | `FEEDBACK_URL`      | Tuỳ chọn: link biểu mẫu góp ý (Google Forms), dùng khi không bật PostHog                 |
+| Render → bai-cau-vong-staging → Environment                     | `SENTRY_DSN`        | Sentry → dự án Node.js → DSN                                                             |
+
+Đặt biến xong, chạy lại workflow "Triển khai client staging" (Actions → Run workflow).
+
+- Thử Sentry: mở `https://tanthinh1.github.io/game-uno-online/?thu-loi`, lỗi "Lỗi thử Sentry" hiện trong Sentry sau vài giây.
+- Sự kiện PostHog: `first_open` (người mới), `$pageview`, `match_started`, `round_finished`,
+  `match_finished` (kèm số người, số máy, `offline`), `feedback` (nội dung góp ý). Tỉ lệ quay lại
+  ngày 1 và ngày 7: PostHog → Retention, sự kiện bắt đầu `first_open`, sự kiện quay lại `$pageview`.
+- Không ghi màn hình, không tự bắt thao tác, không gửi tên người chơi.
