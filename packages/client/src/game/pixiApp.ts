@@ -19,6 +19,10 @@ export function getPixiApp(): Promise<Application> {
       resolution: Math.min(window.devicePixelRatio || 1, 2),
     });
     return app;
-  })();
+  })().catch((e: unknown) => {
+    // Lỗi tải (ví dụ mất mạng giữa chừng): lần vào bàn sau thử lại thay vì kẹt lỗi cũ.
+    appPromise = null;
+    throw e;
+  });
   return appPromise;
 }

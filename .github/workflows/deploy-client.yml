@@ -32,7 +32,8 @@ jobs:
           BASE_PATH: /${{ github.event.repository.name }}/
           VITE_SERVER_URL: ${{ vars.STAGING_SERVER_URL || 'wss://bai-cau-vong-staging.onrender.com' }}
           # Beta: bắt lỗi và số liệu, bật khi có biến repo (Settings → Secrets and variables → Variables).
-          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN_CLIENT }}
+          # DSN trình duyệt không phải bí mật (nó nằm trong file JS gửi cho người chơi), nên để sẵn ở đây.
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN_CLIENT || 'https://89ba09672a177d47a9cb6e762b2d8f77@o4512598479011840.ingest.de.sentry.io/4512598489694288' }}
           VITE_POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
           VITE_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
           VITE_FEEDBACK_URL: ${{ vars.FEEDBACK_URL }}
