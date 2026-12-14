@@ -148,16 +148,25 @@ function trackPhase(lobby: LobbyInfo, offline: boolean) {
   if (lobby.phase === "matchOver") track("match_finished", props);
 }
 
-async function connect(open: () => Promise<RoomLike>) {
+async function connect(open: () => Promise<RoomLike>, quiet = false) {
   useGame.setState({ status: "connecting" });
   try {
     attach(await open());
     return true;
   } catch (e) {
     useGame.setState({ status: "home" });
-    toast(messageOf(e), "error");
+    if (!quiet) toast(messageOf(e), "error");
     return false;
   }
+}
+
+/** Chờ lần kiểm tra máy chủ đầu tiên (mở trang xong bấm ngay) tối đa `ms`. */
+async function serverReadySoon(ms: number) {
+  const deadline = Date.now() + ms;
+  while (serverState !== "ready" && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return serverState === "ready";
 }
 
 export function createRoom(name: string) {
@@ -175,11 +184,17 @@ export function joinRoom(code: string, name: string) {
  * mạng thì chơi ngay trên máy này, không phải chờ.
  */
 export async function playWithBots(name: string) {
-  if (serverState !== "ready" || !navigator.onLine) {
+  useGame.setState({ status: "connecting" });
+  if (!navigator.onLine || !(await serverReadySoon(2500))) {
     playOffline(name);
     return;
   }
-  if (!(await createRoom(name))) return;
+  localStorage.setItem(NAME_KEY, name);
+  // Không vào được máy chủ (vừa ngủ lại, mạng chập chờn): chơi trên máy luôn.
+  if (!(await connect(() => getClient().create(ROOM_NAME, { name }), true))) {
+    playOffline(name);
+    return;
+  }
   send({ t: "setBots", count: 3, level: "thuong" });
   send({ t: "start" });
 }

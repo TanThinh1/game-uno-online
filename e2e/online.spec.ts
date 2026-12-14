@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { watch } from "./diagnose";
 
 /** Lá còn trên tay (đọc từ danh sách cho trình đọc màn hình, khớp với bàn PixiJS). */
 const hand = (page: Page) => page.getByTestId("hand-card");
@@ -13,6 +14,7 @@ test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại t
   const lan = await (await browser.newContext(PLAYER)).newPage();
   const minh = await (await browser.newContext(PLAYER)).newPage();
   for (const p of [lan, minh]) p.on("pageerror", (e) => errors.push(e.message));
+  const w = watch(minh);
 
   await lan.goto("/");
   await lan.getByLabel("Tên của bạn").fill("Lan");
@@ -45,7 +47,9 @@ test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại t
   // Minh tải lại trang giữa ván: vào lại đúng ghế, vẫn thấy bài của mình.
   const before = await hand(minh).allTextContents();
   await minh.reload();
-  await expect(minh.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 });
+  await w.explain(
+    expect(minh.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 }),
+  );
   await expect(hand(minh).first()).toBeAttached();
   const after = await hand(minh).allTextContents();
   // Trong lúc tải lại có thể đã tới lượt Minh và bị rút thêm, nhưng bài cũ phải còn đủ.
@@ -85,11 +89,14 @@ test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => 
 });
 
 test("mất mạng vẫn chơi với máy ngay trên máy", async ({ page, context }) => {
+  const w = watch(page);
   await page.goto("/");
   await page.getByLabel("Tên của bạn").fill("Hà");
   await context.setOffline(true);
   await page.getByRole("button", { name: "Chơi với máy" }).click();
-  await expect(page.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 });
+  await w.explain(
+    expect(page.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 }),
+  );
   await expect(page.getByText("Chơi trên máy (không cần mạng)")).toBeVisible();
   await expect(hand(page).first()).toBeAttached();
   await expect(page.locator(".status")).toContainText("Lượt của");
