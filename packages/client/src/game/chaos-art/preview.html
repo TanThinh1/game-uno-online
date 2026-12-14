@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Xem trước hình ảnh Hỗn loạn</title>
+    <style>
+      body {
+        margin: 0;
+        background: #07061a;
+        color: #fff;
+        font-family: system-ui, sans-serif;
+      }
+      #bar {
+        position: fixed;
+        top: 8px;
+        right: 8px;
+        display: flex;
+        gap: 6px;
+        z-index: 2;
+        flex-wrap: wrap;
+      }
+      button {
+        background: #1d1650;
+        color: #fff;
+        border: 1px solid #e8c872;
+        border-radius: 8px;
+        padding: 6px 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar"></div>
+    <script type="module" src="./preview.ts"></script>
+  </body>
+</html>
