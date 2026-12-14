@@ -10,7 +10,8 @@
 import { Container, FillGradient, Graphics, Text } from "pixi.js";
 import { COLOR_META, type CardColor } from "@gamebai/shared-types";
 import { everyTick } from "./anim";
-import { drawCardIcon, isChaosCardKind, star4 } from "./icons";
+import { drawCardIcon, isChaosCardKind, star4, type ChaosCardKind } from "./icons";
+import { vgrad } from "./prims";
 import {
   GOLD,
   GOLD_LIGHT,
@@ -118,14 +119,16 @@ function goldFrame(g: Graphics, w: number, h: number, r: number) {
     color: GOLD,
     alpha: 0.55,
   });
-  const k = lw * 3.2;
+  // 4 sao nằm ngay trên góc khung, không đè lên chỉ số ở góc.
+  const k = lw * 0.5 + r * 0.3;
   for (const [x, y] of [
     [k, k],
     [w - k, k],
     [k, h - k],
     [w - k, h - k],
   ] as const) {
-    star4(g, x, y, w * 0.06, GOLD_LIGHT);
+    g.circle(x, y, w * 0.045).fill(shade(GOLD, -0.55));
+    star4(g, x, y, w * 0.065, GOLD_LIGHT);
   }
 }
 
@@ -160,15 +163,6 @@ function addSheen(c: Container, w: number, h: number, r: number, offsetMs: numbe
     sheen.visible = true;
     sheen.x = -h * 0.4 + (t / SHEEN_SWEEP_MS) * (w + h * 0.4 + bw * 2);
   });
-}
-
-function cornerText(c: Container, text: string, w: number, color = WHITE) {
-  const t = new Text({
-    text,
-    style: { fontFamily: FONT, fontWeight: "800", fontSize: Math.round(w * 0.19), fill: color },
-  });
-  t.position.set(w * 0.09, w * 0.05);
-  c.addChild(t);
 }
 
 function seedOf(face: ChaosCardFace | null, extra: string): number {
@@ -263,56 +257,117 @@ export function createChaosCardSprite(face: ChaosCardFace | null, w: number, h: 
     });
   }
 
-  // Ký hiệu cho người mù màu ở góc phải trên và góc trái dưới.
-  if (face.type !== "wild") {
-    const sym = COLOR_META[face.color].symbol;
-    const s = w * 0.065;
-    const inset = isNew ? w * 0.2 : w * 0.15;
-    symbolShape(g, sym, w - inset, inset, s);
-    g.fill(WHITE);
-    symbolShape(g, sym, inset, h - inset, s);
-    g.fill({ color: WHITE, alpha: 0.85 });
-  }
+  const accent = face.type === "wild" ? WHITE : shade(colorHex(face.color), 0.55);
+  const dark = face.type === "wild" ? NIGHT_INK : shade(colorHex(face.color), -0.65);
+  const glyph = isNew ? null : oldGlyph(face);
 
-  if (face.type !== "number" && isChaosCardKind(face.kind)) {
-    // Quầng sáng sau biểu tượng.
-    const halo = face.type === "wild" ? 0xffffff : shade(colorHex(face.color), 0.5);
-    g.circle(w / 2, h / 2, w * 0.36).fill({ color: halo, alpha: 0.12 });
-    g.circle(w / 2, h / 2, w * 0.27).fill({ color: halo, alpha: 0.14 });
+  // Vòng phép ở giữa: hai vòng mảnh, 12 vạch như mặt chòm sao, 4 sao ở bốn hướng.
+  const ring = new Graphics();
+  const R = w * 0.33;
+  const cy = h / 2;
+  ring.circle(w / 2, cy, R).stroke({ width: Math.max(1, w * 0.012), color: WHITE, alpha: 0.45 });
+  ring
+    .circle(w / 2, cy, R * 0.86)
+    .stroke({ width: Math.max(1, w * 0.008), color: accent, alpha: 0.4 });
+  for (let i = 0; i < 12; i++) {
+    const a2 = (i / 12) * Math.PI * 2;
+    const r1 = R * (i % 3 === 0 ? 0.8 : 0.88);
+    ring
+      .moveTo(w / 2 + Math.cos(a2) * r1, cy + Math.sin(a2) * r1)
+      .lineTo(w / 2 + Math.cos(a2) * R, cy + Math.sin(a2) * R);
+  }
+  ring.stroke({ width: Math.max(1, w * 0.01), color: WHITE, alpha: 0.5 });
+  for (let i = 0; i < 4; i++) {
+    const a2 = (i * Math.PI) / 2 - Math.PI / 2;
+    star4(ring, w / 2 + Math.cos(a2) * R, cy + Math.sin(a2) * R, w * 0.035, WHITE);
+  }
+  ring.circle(w / 2, cy, R * 0.8).fill({ color: accent, alpha: isNew ? 0.16 : 0.1 });
+  c.addChild(ring);
+
+  if (isNew) {
     const icon = new Graphics();
-    drawCardIcon(icon, face.kind, w * 0.34);
-    icon.position.set(w / 2, h / 2);
+    drawCardIcon(icon, face.kind as ChaosCardKind, w * 0.3);
+    icon.position.set(w / 2, cy);
     c.addChild(icon);
-  } else {
-    const glyph = oldGlyph(face);
-    const dark = face.type === "wild" ? NIGHT_INK : shade(colorHex(face.color), -0.65);
-    // Vòng chấm mờ như vòng phép quanh ký hiệu.
-    const ring = new Graphics();
-    const steps = 20;
-    for (let i = 0; i < steps; i++) {
-      const a = (i / steps) * Math.PI * 2;
-      ring.circle(
-        w / 2 + Math.cos(a) * w * 0.3,
-        h / 2 + 4 + Math.sin(a) * w * 0.3,
-        Math.max(0.8, w * 0.01),
-      );
-    }
-    ring.fill({ color: WHITE, alpha: 0.5 });
-    c.addChild(ring);
+  } else if (glyph) {
+    const isSymbol = glyph === "⊘" || glyph === "⇄" || glyph === "✦";
+    const size = Math.round(h * (isSymbol ? 0.27 : glyph.length > 1 ? 0.26 : 0.33));
+    const style = {
+      fontFamily: FONT,
+      fontWeight: "800" as const,
+      fontSize: size,
+    };
+    // Bóng đổ chữ lệch xuống dưới phải.
+    const shadow = new Text({
+      text: glyph,
+      style: {
+        ...style,
+        fill: dark,
+        stroke: { color: dark, width: Math.max(3, w * 0.04), join: "round" },
+      },
+    });
+    shadow.anchor.set(0.5);
+    shadow.alpha = 0.6;
+    shadow.position.set(w / 2 + w * 0.025, cy + w * 0.03);
     const big = new Text({
       text: glyph,
       style: {
-        fontFamily: FONT,
-        fontWeight: "800",
-        fontSize: Math.round(h * (glyph.length > 1 ? 0.27 : 0.34)),
-        fill: WHITE,
+        ...style,
+        fill: vgrad(WHITE, shade(accent, 0.35)),
         stroke: { color: dark, width: Math.max(3, w * 0.035), join: "round" },
       },
     });
     big.anchor.set(0.5);
-    big.position.set(w / 2, h / 2);
-    c.addChild(big);
-    cornerText(c, glyph, w);
+    big.position.set(w / 2, cy);
+    c.addChild(shadow, big);
+  }
+
+  // Góc chuẩn như bài tây: chỉ số và ký hiệu màu ở góc trái trên, lặp lại xoay ngược ở góc phải dưới.
+  const cornerX = isNew ? w * 0.2 : w * 0.16;
+  const cornerY = isNew ? w * 0.12 : w * 0.07;
+  for (const flip of [false, true]) {
+    const corner = new Container();
+    const idxSize = w * (glyph && glyph.length > 1 ? 0.17 : 0.19);
+    const idxFont = glyph === "⊘" ? idxSize * 0.78 : idxSize;
+    if (glyph) {
+      const t = new Text({
+        text: glyph,
+        style: {
+          fontFamily: FONT,
+          fontWeight: "800",
+          fontSize: Math.round(idxFont),
+          fill: WHITE,
+          stroke: { color: dark, width: Math.max(2, w * 0.02), join: "round" },
+        },
+      });
+      t.anchor.set(0.5, 0);
+      corner.addChild(t);
+    } else {
+      const mini = new Graphics();
+      drawCardIcon(mini, (face as { kind: string }).kind as ChaosCardKind, idxSize * 0.5);
+      mini.position.set(0, idxSize * 0.5);
+      corner.addChild(mini);
+    }
+    const mark = new Graphics();
+    const my = glyph ? idxFont * 1.42 : idxSize * 1.28;
+    const ms = w * 0.055;
+    if (face.type === "wild") {
+      RAINBOW.forEach((col, i) => {
+        mark
+          .circle((i % 2 ? 1 : -1) * ms * 0.55, my + (i < 2 ? -1 : 1) * ms * 0.55, ms * 0.45)
+          .fill(col);
+      });
+    } else {
+      symbolShape(mark, COLOR_META[face.color].symbol, 0, my, ms);
+      mark.fill(WHITE).stroke({ width: Math.max(1, w * 0.012), color: dark });
+    }
+    corner.addChild(mark);
+    corner.position.set(cornerX, cornerY);
+    if (flip) {
+      corner.rotation = Math.PI;
+      corner.position.set(w - cornerX, h - cornerY);
+    }
+    c.addChild(corner);
   }
 
   if (isNew) addSheen(c, w, h, r, seed % SHEEN_PERIOD_MS);
