@@ -1,5 +1,6 @@
 import { Room, type Client } from "@colyseus/core";
 import { CLIENT_INTENT_TYPES, MAX_PLAYERS, type ClientIntent } from "@gamebai/shared-types";
+import { captureError } from "./monitoring.js";
 import { generateRoomCode } from "./roomCode.js";
 import { GameTable, TableError } from "./table.js";
 
@@ -45,7 +46,14 @@ export class BanChoiRoom extends Room {
     for (const type of CLIENT_INTENT_TYPES) {
       this.onMessage(type, (client, payload: unknown) => {
         const body = typeof payload === "object" && payload !== null ? payload : {};
-        this.table.handle(client.sessionId, { ...body, t: type } as ClientIntent);
+        try {
+          this.table.handle(client.sessionId, { ...body, t: type } as ClientIntent);
+        } catch (e) {
+          // Lỗi luật đã được bàn gửi lại cho người chơi; tới đây là lỗi bất ngờ của server.
+          captureError(e, { room: this.roomId, intent: type });
+          client.send("error", { t: "error", code: "INTERNAL", message: "Máy chủ gặp lỗi" });
+          return;
+        }
         if (type === "start" && this.table.match) void this.lock();
       });
     }

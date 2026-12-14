@@ -7,6 +7,7 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:5173",
     trace: "off",
+    screenshot: "only-on-failure",
     locale: "vi-VN",
     storageState: "e2e/storage.json",
   },

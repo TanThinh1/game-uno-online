@@ -442,3 +442,21 @@ select {
 .tutorial .row {
   justify-content: center;
 }
+.dialog.feedback textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--vien);
+  background: #1b1640;
+  color: inherit;
+  resize: vertical;
+}
+.dialog.feedback .row {
+  justify-content: center;
+}
+.offline-badge {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}

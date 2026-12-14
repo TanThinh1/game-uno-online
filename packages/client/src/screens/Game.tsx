@@ -8,6 +8,7 @@ import { Tutorial } from "./Tutorial";
 import { cardName } from "../game/cards";
 import { tableMetrics } from "../game/layout";
 import { leaveRoom, send } from "../game/net";
+import { FeedbackButton } from "./Feedback";
 import { secondsLeft, useGame } from "../game/store";
 import { TableCanvas } from "./TableCanvas";
 
@@ -44,6 +45,7 @@ export function Game() {
   const log = useGame((s) => s.log);
   const reconnecting = useGame((s) => s.reconnecting);
   const colorPickFor = useGame((s) => s.colorPickFor);
+  const room = useGame((s) => s.room);
   const [menu, setMenu] = useState(false);
   const [wrapRef, { w, h }] = useElementSize<HTMLDivElement>();
   useTick(250);
@@ -99,7 +101,9 @@ export function Game() {
             score: lobby.scores[leader] ?? 0,
           })}
         </span>
-        <span className="muted">{lobby.code}</span>
+        <span className="muted">
+          {room?.local ? <span className="offline-badge">{t("offline")}</span> : lobby.code}
+        </span>
       </header>
       {menu && (
         <div className="menu">
@@ -321,6 +325,7 @@ function RoundOver() {
         <button className="btn" onClick={() => void leaveRoom()}>
           {t("home")}
         </button>
+        <FeedbackButton where="roundOver" />
       </div>
     </div>
   );

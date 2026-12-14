@@ -3,6 +3,9 @@ import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { ROOM_NAME } from "@gamebai/shared-types";
 import { BanChoiRoom } from "./BanChoiRoom.js";
+import { initMonitoring } from "./monitoring.js";
+
+await initMonitoring();
 
 const port = Number(process.env.PORT ?? 2567);
 

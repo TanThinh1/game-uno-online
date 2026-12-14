@@ -4,6 +4,7 @@ import { gameName, useT } from "../game/i18n";
 import { createRoom, joinRoom, playWithBots, savedName, wakeServer } from "../game/net";
 import { appPath, codeFromPath } from "../game/paths";
 import { useSettings } from "../game/settings";
+import { FeedbackButton } from "./Feedback";
 import { SettingsDialog } from "./Settings";
 import { Tutorial } from "./Tutorial";
 
@@ -92,6 +93,7 @@ export function Home({ connecting }: { connecting: boolean }) {
         <button className="btn small" onClick={() => setPanel("settings")}>
           {t("settings")}
         </button>
+        <FeedbackButton where="home" />
       </div>
 
       {panel === "settings" && <SettingsDialog onClose={() => setPanel(null)} />}
@@ -106,7 +108,8 @@ function useServerStatus() {
   useEffect(() => {
     let done = false;
     const slow = setTimeout(() => {
-      if (!done) setStatus("waking");
+      // Mất mạng thì báo luôn là chưa kết nối được (vẫn chơi với máy được).
+      if (!done) setStatus(navigator.onLine ? "waking" : "down");
     }, 1500);
     void wakeServer().then((ok) => {
       done = true;

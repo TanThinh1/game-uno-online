@@ -16,3 +16,6 @@ services:
         value: "22"
       - key: HUSKY
         value: "0"
+      # Bắt lỗi server: dán DSN của dự án Sentry (Node) trong Render → Environment.
+      - key: SENTRY_DSN
+        sync: false

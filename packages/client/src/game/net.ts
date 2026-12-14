@@ -1,13 +1,16 @@
-import { Client, type Room } from "@colyseus/sdk";
+import { Client } from "@colyseus/sdk";
 import type { GameEvent } from "@gamebai/core";
 import type { LobbyInfo, SeatSnapshot } from "@gamebai/server/protocol";
 import { ROOM_NAME, type ClientIntent } from "@gamebai/shared-types";
 import { buzz, playSfx } from "./audio";
 import { describeEvent } from "./describe";
+import { LocalRoom } from "./localRoom";
+import { localizeLobby, serverErrorText } from "./serverErrors";
+import { track } from "./telemetry";
 import { t } from "./i18n";
 import { cuesForEvents } from "./sounds";
 import { appPath } from "./paths";
-import { toast, useGame } from "./store";
+import { toast, useGame, type RoomLike } from "./store";
 
 const SESSION_KEY = "bcv:phien";
 const NAME_KEY = "bcv:ten";
@@ -24,18 +27,27 @@ export function serverUrl(): string {
  * Gọi /__healthcheck để đánh thức server. Bản staging chạy gói miễn phí, server ngủ khi không
  * ai chơi và cần khoảng một phút để dậy. Trả về true khi server trả lời.
  */
-export async function wakeServer(timeoutMs = 120_000): Promise<boolean> {
+export type ServerState = "checking" | "waking" | "ready" | "down";
+let serverState: ServerState = "checking";
+export const getServerState = () => serverState;
+
+export async function wakeServer(timeoutMs = 300_000): Promise<boolean> {
   const url = `${serverUrl().replace(/^ws/, "http").replace(/\/$/, "")}/__healthcheck`;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
       const res = await fetch(url, { cache: "no-store" });
-      if (res.ok) return true;
+      if (res.ok) {
+        serverState = "ready";
+        return true;
+      }
     } catch {
       // Server chưa dậy hoặc mạng chập chờn: thử lại.
     }
+    serverState = "waking";
     await new Promise((r) => setTimeout(r, 2000));
   }
+  serverState = "down";
   return false;
 }
 
@@ -49,15 +61,16 @@ function getClient() {
   return client;
 }
 
-/** Lỗi server (tiếng Việt) để hiện cho người chơi. */
+/** Lỗi khi vào phòng, đổi sang chữ dễ hiểu theo ngôn ngữ đang chọn. */
 function messageOf(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
-  if (/not found|no rooms found|locked/i.test(text)) return t("errNoRoom");
+  if (/not found|no rooms found|locked|đã bắt đầu/i.test(text)) return t("errNoRoom");
+  if (/đủ người|full/i.test(text)) return serverErrorText("ROOM_FULL", text);
   if (/fetch|network|ECONNREFUSED|websocket/i.test(text)) return t("errNetwork");
   return text;
 }
 
-function attach(room: Room) {
+function attach(room: RoomLike) {
   useGame.setState({
     room,
     status: "room",
@@ -67,13 +80,19 @@ function attach(room: Room) {
     log: [],
     pendingEvents: [],
   });
-  sessionStorage.setItem(
-    SESSION_KEY,
-    JSON.stringify({ token: room.reconnectionToken, code: room.roomId }),
-  );
-  history.replaceState(null, "", appPath(`p/${room.roomId}`));
+  if (!room.local) {
+    sessionStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ token: room.reconnectionToken, code: room.roomId }),
+    );
+    history.replaceState(null, "", appPath(`p/${room.roomId}`));
+  }
 
-  room.onMessage("lobby", (lobby: LobbyInfo) => useGame.setState({ lobby }));
+  room.onMessage("lobby", (lobby: LobbyInfo) => {
+    const prev = useGame.getState().lobby;
+    if (prev && prev.phase !== lobby.phase) trackPhase(lobby, room.local === true);
+    useGame.setState({ lobby: localizeLobby(lobby) });
+  });
   room.onMessage("view", (snap: SeatSnapshot | null) => {
     const current = useGame.getState().snap;
     if (snap && current && snap.version < current.version) return;
@@ -99,7 +118,9 @@ function attach(room: Room) {
       log: [...s.log, ...lines].slice(-30),
     }));
   });
-  room.onMessage("error", (e: { message: string }) => toast(e.message, "error"));
+  room.onMessage("error", (e: { code?: string; message: string }) =>
+    toast(serverErrorText(e.code, e.message), "error"),
+  );
   room.onMessage("players", () => {});
   room.onMessage("pong", () => {});
   room.onDrop(() => useGame.setState({ reconnecting: true }));
@@ -117,7 +138,17 @@ function attach(room: Room) {
   room.send("sync", {});
 }
 
-async function connect(open: () => Promise<Room>) {
+/** Ghi số liệu khi trận bắt đầu, hết ván, hết trận. */
+function trackPhase(lobby: LobbyInfo, offline: boolean) {
+  const humans = lobby.players.filter((p) => p.bot === null).length;
+  const props = { humans, bots: lobby.players.length - humans, offline };
+  if (lobby.phase === "playing" && lobby.roundNumber <= 1) track("match_started", props);
+  if (lobby.phase === "roundOver" || lobby.phase === "matchOver")
+    track("round_finished", { ...props, round: lobby.roundNumber });
+  if (lobby.phase === "matchOver") track("match_finished", props);
+}
+
+async function connect(open: () => Promise<RoomLike>) {
   useGame.setState({ status: "connecting" });
   try {
     attach(await open());
@@ -139,14 +170,37 @@ export function joinRoom(code: string, name: string) {
   return connect(() => getClient().joinById(code.trim().toUpperCase(), { name }));
 }
 
-/** Chơi ngay với 3 máy mức Thường. */
+/**
+ * Chơi ngay với 3 máy mức Thường. Máy chủ chưa sẵn sàng (đang ngủ, đang khởi động) hoặc mất
+ * mạng thì chơi ngay trên máy này, không phải chờ.
+ */
 export async function playWithBots(name: string) {
+  if (serverState !== "ready" || !navigator.onLine) {
+    playOffline(name);
+    return;
+  }
   if (!(await createRoom(name))) return;
   send({ t: "setBots", count: 3, level: "thuong" });
   send({ t: "start" });
 }
 
+export function playOffline(name: string) {
+  localStorage.setItem(NAME_KEY, name);
+  attach(new LocalRoom(name));
+  send({ t: "setBots", count: 3, level: "thuong" });
+  send({ t: "start" });
+}
+
 let resuming: Promise<boolean> | null = null;
+
+// Rời trang (tải lại, đóng tab): chủ động đóng kết nối không đồng ý rời, để server giữ ghế và
+// cho vào lại ngay, thay vì chờ phát hiện kết nối chết.
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    const room = useGame.getState().room;
+    if (room && !room.local) void room.leave(false);
+  });
+}
 
 /**
  * Tải lại trang giữa ván: dùng token đã lưu để vào lại đúng ghế.
@@ -159,7 +213,8 @@ export function resumeSavedSession(): Promise<boolean> {
     if (!raw) return false;
     const { token } = JSON.parse(raw) as { token: string };
     useGame.setState({ status: "connecting" });
-    for (let attempt = 0; attempt < 5; attempt++) {
+    // Firefox đôi khi chưa báo cho server là kết nối cũ đã đứt: thử lại tới khoảng 14 giây.
+    for (let attempt = 0; attempt < 8; attempt++) {
       try {
         attach(await getClient().reconnect(token));
         return true;
@@ -184,7 +239,7 @@ export function send(intent: ClientIntent) {
 
 export async function leaveRoom() {
   const room = useGame.getState().room;
-  sessionStorage.removeItem(SESSION_KEY);
+  if (!room?.local) sessionStorage.removeItem(SESSION_KEY);
   useGame.setState({ room: null, status: "home", lobby: null, snap: null });
   history.replaceState(null, "", appPath());
   await room?.leave();

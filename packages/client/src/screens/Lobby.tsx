@@ -66,7 +66,7 @@ export function Lobby() {
       <ul className="players">
         {lobby.players.map((p) => (
           <li key={p.seat} className={p.seat === lobby.yourSeat ? "me" : ""}>
-            <span className="avatar">{p.name.replace(/^Máy\s+/, "")[0]?.toUpperCase()}</span>
+            <span className="avatar">{p.name.replace(/^(Máy|Bot)\s+/, "")[0]?.toUpperCase()}</span>
             <span className="pname">{p.name}</span>
             <span className="muted">
               {p.bot

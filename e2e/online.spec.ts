@@ -83,3 +83,15 @@ test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => 
   if (await picker.count()) await picker.getByRole("button").first().click();
   await expect(page.locator(`[data-testid="hand-card"][data-card-id="${cardId}"]`)).toHaveCount(0);
 });
+
+test("mất mạng vẫn chơi với máy ngay trên máy", async ({ page, context }) => {
+  await page.goto("/");
+  await page.getByLabel("Tên của bạn").fill("Hà");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Chơi với máy" }).click();
+  await expect(page.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Chơi trên máy (không cần mạng)")).toBeVisible();
+  await expect(hand(page).first()).toBeAttached();
+  await expect(page.locator(".status")).toContainText("Lượt của");
+  await context.setOffline(false);
+});
