@@ -94,6 +94,13 @@ test("mất mạng vẫn chơi với máy ngay trên máy", async ({ page, conte
   const w = watch(page);
   await page.goto("/");
   await page.getByLabel("Tên của bạn").fill("Hà");
+  // Người chơi đã mở game một lần khi có mạng: đợi service worker lưu xong mọi tệp rồi mới
+  // ngắt mạng (nếu không, phần đồ hoạ tải sau chưa kịp về).
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller)
+      await new Promise((r) => navigator.serviceWorker.addEventListener("controllerchange", r));
+  });
   await context.setOffline(true);
   await page.getByRole("button", { name: "Chơi với máy" }).click();
   await w.explain(
