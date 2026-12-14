@@ -19,3 +19,4 @@ export function createBot(
 ): Bot {
   return level === "kho" ? createHardBot(random, hard) : createBasicBot(level, random);
 }
+export { createChaosBot } from "./chaos.js";

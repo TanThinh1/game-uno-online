@@ -317,3 +317,66 @@ describe("GameTable máy (bot)", () => {
     expect(caught).toBeGreaterThan(0);
   });
 });
+
+describe("GameTable chế độ Hỗn loạn", () => {
+  it("bật Hỗn loạn ép luật; tắt thì trả về mặc định", () => {
+    const { table } = setup(2);
+    table.handle("s0", { t: "setRules", rules: { chaos: true } });
+    expect(table.rules).toMatchObject({ chaos: true, stackTakeCards: true, targetScore: 0 });
+    table.handle("s0", { t: "setRules", rules: { chaos: false } });
+    expect(table.rules).toMatchObject({ chaos: false, stackTakeCards: false, targetScore: 500 });
+  });
+
+  it("1 người và 5 máy Hỗn loạn: máy tự đánh, phản ứng, ván chơi đến hết", () => {
+    for (const seed of [7, 8, 9]) {
+      const { table, clock, last } = setup(1, seed);
+      table.handle("s0", { t: "setRules", rules: { chaos: true } });
+      table.setBots(5, "thuong");
+      table.handle("s0", { t: "start" });
+      for (let i = 0; i < 20_000 && table.match?.round.phase === "playing"; i++) clock.advance(500);
+      expect(table.match?.round.phase).toBe("roundOver");
+      const snap = last("s0", "view") as SeatSnapshot;
+      expect(snap.view.chaos?.ranking).toHaveLength(6);
+    }
+  });
+
+  it("cửa sổ phản ứng: bàn dừng chờ, hết 3 giây thì tự chịu đòn", () => {
+    const { table, clock } = setup(2, 3);
+    table.handle("s0", { t: "setRules", rules: { chaos: true } });
+    table.handle("s1", { t: "ready", ready: true });
+    table.handle("s0", { t: "start" });
+    const round = table.match!.round;
+    round.chaos!.hits.push({ id: 99, seat: 1, amount: 2, cards: [], from: 0, reason: "dice" });
+    round.chaos!.interruptSeq++;
+    const before = round.hands[1]!.length;
+    // Một hành động bất kỳ để server thấy cửa sổ đang mở.
+    table.handle("s0", { t: "callLastCard" });
+    clock.advance(2900);
+    expect(table.match!.round.chaos!.hits).toHaveLength(1);
+    clock.advance(200);
+    expect(table.match!.round.chaos!.hits).toHaveLength(0);
+    expect(table.match!.round.hands[1]!.length).toBe(before + 2);
+  });
+
+  it("ý định Hỗn loạn: chỉ giữ trường đúng kiểu", () => {
+    expect(
+      toAction(1, {
+        t: "play",
+        cardId: 3,
+        extra: { targetSeat: 2, giftCardIds: "x" as never, lockColor: "tim" },
+      }),
+    ).toEqual({
+      type: "play",
+      seat: 1,
+      cardId: 3,
+      chosenColor: undefined,
+      extra: { targetSeat: 2, lockColor: "tim" },
+    });
+    expect(toAction(0, { t: "discardCards", cardIds: [1, "a" as never, 2] })).toEqual({
+      type: "discardCards",
+      seat: 0,
+      cardIds: [1, 2],
+    });
+    expect(toAction(2, { t: "ghostCharge" })).toEqual({ type: "ghostCharge", seat: 2 });
+  });
+});

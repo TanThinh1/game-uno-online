@@ -4,10 +4,18 @@ import { TableScene } from "../game/TableScene";
 import { useGame } from "../game/store";
 
 /** Gắn bàn PixiJS vào React; bàn tự vẽ lại khi góc nhìn đổi và chạy hoạt ảnh sự kiện. */
-export function TableCanvas({ onPlayCard }: { onPlayCard: (cardId: number) => void }) {
+export function TableCanvas({
+  onPlayCard,
+  onLongPressCard,
+}: {
+  onPlayCard: (cardId: number) => void;
+  onLongPressCard?: (cardId: number) => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const playRef = useRef(onPlayCard);
   playRef.current = onPlayCard;
+  const pressRef = useRef(onLongPressCard);
+  pressRef.current = onLongPressCard;
 
   useEffect(() => {
     let scene: TableScene | null = null;
@@ -20,7 +28,10 @@ export function TableCanvas({ onPlayCard }: { onPlayCard: (cardId: number) => vo
         el.appendChild(app.canvas);
         app.resizeTo = el;
         app.resize();
-        scene = new TableScene(app, { onPlayCard: (id) => playRef.current(id) });
+        scene = new TableScene(app, {
+          onPlayCard: (id) => playRef.current(id),
+          onLongPressCard: (id) => pressRef.current?.(id),
+        });
         const sync = () => {
           const s = useGame.getState();
           if (s.pendingEvents.length) {

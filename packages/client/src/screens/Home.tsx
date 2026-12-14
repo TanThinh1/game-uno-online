@@ -73,6 +73,16 @@ export function Home({ connecting }: { connecting: boolean }) {
       >
         {t("playBots")}
       </button>
+      <button
+        className="btn chaos-btn"
+        disabled={!cleanName || connecting}
+        title={t("chaosModeHint")}
+        data-testid="play-chaos"
+        onClick={() => void playWithBots(cleanName, true)}
+      >
+        {t("playChaos")}
+      </button>
+      <p className="hint">{t("chaosModeHint")}</p>
       {!cleanName && <p className="hint">{t("enterName")}</p>}
       {connecting && <p className="hint">{t("connecting")}</p>}
       {server === "waking" && (

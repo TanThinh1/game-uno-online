@@ -126,20 +126,38 @@ export function Lobby() {
         {t("houseRules")} {isHost ? "" : t("hostEdits")}
       </h3>
       <ul className="rules">
-        {RULE_LABELS.map(([key, label]) => (
-          <li key={key}>
-            <label>
-              <span>{t(label)}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={Boolean(lobby.rules[key])}
-                disabled={!isHost}
-                onChange={(e) => send({ t: "setRules", rules: { [key]: e.target.checked } })}
-              />
-            </label>
-          </li>
-        ))}
+        <li>
+          <label>
+            <span>
+              {t("chaosRule")}
+              <small className="muted"> {t("chaosModeHint")}</small>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              data-testid="rule-chaos"
+              checked={lobby.rules.chaos}
+              disabled={!isHost}
+              onChange={(e) => send({ t: "setRules", rules: { chaos: e.target.checked } })}
+            />
+          </label>
+        </li>
+        {lobby.rules.chaos && <li className="muted">{t("chaosRulesLocked")}</li>}
+        {!lobby.rules.chaos &&
+          RULE_LABELS.map(([key, label]) => (
+            <li key={key}>
+              <label>
+                <span>{t(label)}</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={Boolean(lobby.rules[key])}
+                  disabled={!isHost}
+                  onChange={(e) => send({ t: "setRules", rules: { [key]: e.target.checked } })}
+                />
+              </label>
+            </li>
+          ))}
         <li>
           <label>
             <span>{t("turnSeconds")}</span>
@@ -163,7 +181,7 @@ export function Lobby() {
             <span>{t("targetScore")}</span>
             <select
               value={lobby.rules.targetScore}
-              disabled={!isHost}
+              disabled={!isHost || lobby.rules.chaos}
               onChange={(e) =>
                 send({ t: "setRules", rules: { targetScore: Number(e.target.value) } })
               }

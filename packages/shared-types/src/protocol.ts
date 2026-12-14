@@ -11,7 +11,7 @@ export type ClientIntent =
   | { t: "setBots"; count: number; level?: "de" | "thuong" | "kho" }
   | { t: "resume" }
   | { t: "start" }
-  | { t: "play"; cardId: number; chosenColor?: CardColor }
+  | { t: "play"; cardId: number; chosenColor?: CardColor; extra?: ChaosPlayExtra }
   | { t: "draw" }
   | { t: "pass" }
   | { t: "callLastCard" }
@@ -19,8 +19,20 @@ export type ClientIntent =
   | { t: "challenge" }
   | { t: "acceptPenalty" }
   | { t: "swapWith"; targetSeat: number }
-  | { t: "jumpIn"; cardId: number; chosenColor?: CardColor }
-  | { t: "emote"; emoteId: string };
+  | { t: "jumpIn"; cardId: number; chosenColor?: CardColor; extra?: ChaosPlayExtra }
+  | { t: "emote"; emoteId: string }
+  | { t: "mirror"; hitId: number; cardId: number; targetSeat: number }
+  | { t: "acceptHit"; hitId: number }
+  | { t: "discardCards"; cardIds: number[] }
+  | { t: "ghostCharge" };
+
+/** Lựa chọn kèm khi đánh lá Hỗn loạn (giống PlayExtra của core). */
+export interface ChaosPlayExtra {
+  targetSeat?: number;
+  giftCardIds?: number[];
+  lockColor?: CardColor;
+  extraCardIds?: number[];
+}
 
 /** Mọi loại ý định, để server đăng ký onMessage cho từng loại. */
 export const CLIENT_INTENT_TYPES = [
@@ -39,6 +51,10 @@ export const CLIENT_INTENT_TYPES = [
   "swapWith",
   "jumpIn",
   "emote",
+  "mirror",
+  "acceptHit",
+  "discardCards",
+  "ghostCharge",
 ] as const satisfies readonly ClientIntent["t"][];
 
 export type ClientIntentType = ClientIntent["t"];

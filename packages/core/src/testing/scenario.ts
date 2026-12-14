@@ -98,6 +98,7 @@ export function scenario(o: ScenarioOptions): RoundState {
     preCalled: null,
     lastCardWindow: null,
     timeouts: Array.from({ length: o.players }, () => 0),
+    chaos: null,
     lastPlayedBy: null,
     winner: null,
     roundPoints: 0,

@@ -3,13 +3,24 @@ import {
   createMatch,
   getLegalActions,
   getPlayerView,
+  hasLasting,
+  interruptOpen,
   resolveRules,
   startNextRound,
+  turnNeedsChoice,
   type Action,
   type GameEvent,
   type MatchState,
+  type PlayExtra,
 } from "@gamebai/core";
-import { botPersona, botThinkDelayMs, createBot, type BotLevel } from "@gamebai/bot";
+import {
+  botPersona,
+  botThinkDelayMs,
+  createBot,
+  createChaosBot,
+  type Bot,
+  type BotLevel,
+} from "@gamebai/bot";
 import type { LobbyInfo, SeatInfo, SeatSnapshot, TablePhase } from "./protocol.js";
 import {
   DEFAULT_RULES,
@@ -23,6 +34,14 @@ export type { LobbyInfo, SeatInfo, SeatSnapshot, TablePhase } from "./protocol.j
 
 /** Cửa sổ bắt lỗi "Một lá!" (đặc tả mục 7.2). */
 export const CATCH_WINDOW_MS = 3000;
+/** Hỗn loạn: cửa sổ phản ứng để dội Phản Quang (tài liệu thiết kế). */
+export const REACTION_WINDOW_MS = 3000;
+/** Hỗn loạn: có lá phải chọn để bỏ thì cửa sổ dài hơn (15 giây chọn + 5 giây vì phải chọn, rút gọn). */
+export const DISCARD_WINDOW_MS = 8000;
+/** Hỗn loạn: lượt chỉ 7 giây khi có Gió Giật; thêm 5 giây khi lượt phải chọn. */
+export const GUST_TURN_MS = 7000;
+export const CHOICE_BONUS_MS = 5000;
+
 /** Mất kết nối quá lâu thì bot Thường đánh thay (đặc tả mục 11). */
 export const TAKEOVER_AFTER_DISCONNECT_MS = 60_000;
 /** Hết giờ bấy nhiêu lượt liên tiếp thì bot Thường đánh thay (đặc tả mục 11). */
@@ -55,6 +74,8 @@ export class GameTable {
   rules: RuleSet = { ...DEFAULT_RULES };
   match: MatchState | null = null;
   private turnTimer: { clear(): void } | null = null;
+  private interruptTimer: { clear(): void } | null = null;
+  private interruptSeq = -1;
   private windowTimer: { clear(): void } | null = null;
   private turnDeadline = 0;
   private hostSessionId: string | null = null;
@@ -253,7 +274,10 @@ export class GameTable {
         this.requireHost(sessionId);
         if (this.match) throw new TableError("GAME_STARTED", "Không đổi luật giữa trận");
         try {
-          this.rules = resolveRules({ ...this.rules, ...pickRules(intent.rules) });
+          const picked = pickRules(intent.rules);
+          // Tắt Hỗn loạn thì trả các luật bị ép về mặc định.
+          const base = this.rules.chaos && picked.chaos === false ? DEFAULT_RULES : this.rules;
+          this.rules = resolveRules({ ...base, turnSeconds: this.rules.turnSeconds, ...picked });
         } catch (e) {
           throw new TableError("INVALID_RULES", (e as Error).message);
         }
@@ -337,11 +361,29 @@ export class GameTable {
     const turnChanged =
       events.length === 0 ||
       events.some((e) => e.type !== "called" && e.type !== "windowClosed" && e.type !== "caught");
+    const reacting = round.phase === "playing" && interruptOpen(round);
     if (round.phase !== "playing") {
       this.clearTimers();
-    } else if (turnChanged) {
+    } else if (reacting) {
+      // Hỗn loạn: bàn dừng chờ cửa sổ phản ứng; đồng hồ lượt chạy lại khi cửa sổ đóng.
       this.turnTimer?.clear();
-      const ms = this.rules.turnSeconds * 1000;
+      this.turnTimer = null;
+      const seq = round.chaos!.interruptSeq;
+      if (seq !== this.interruptSeq) {
+        this.interruptSeq = seq;
+        this.interruptTimer?.clear();
+        const ms = round.chaos!.discards.length ? DISCARD_WINDOW_MS : REACTION_WINDOW_MS;
+        this.turnDeadline = this.now() + ms;
+        this.interruptTimer = this.scheduler.setTimeout(
+          () => this.applySystem({ type: "closeInterrupt" }),
+          ms,
+        );
+      }
+    } else if (turnChanged || this.turnTimer === null) {
+      this.interruptTimer?.clear();
+      this.interruptTimer = null;
+      this.turnTimer?.clear();
+      const ms = this.turnMs();
       this.turnDeadline = this.now() + ms;
       this.turnTimer = this.scheduler.setTimeout(() => this.applySystem({ type: "timeout" }), ms);
     }
@@ -365,7 +407,23 @@ export class GameTable {
     if (windowOpened) this.scheduleCatch();
   }
 
+  /** Thời gian lượt: Hỗn loạn có Gió Giật 7 giây, cộng 5 giây khi lượt phải chọn. */
+  private turnMs(): number {
+    const round = this.match!.round;
+    if (!round.chaos) return this.rules.turnSeconds * 1000;
+    if (hasLasting(round, "giogiat")) return GUST_TURN_MS;
+    return this.rules.turnSeconds * 1000 + (turnNeedsChoice(round) ? CHOICE_BONUS_MS : 0);
+  }
+
+  private botFor(level: BotLevel): Bot {
+    if (this.match?.rules.chaos) return createChaosBot(() => this.random());
+    return createBot(level, () => this.random());
+  }
+
   private clearTimers() {
+    this.interruptTimer?.clear();
+    this.interruptTimer = null;
+    this.interruptSeq = -1;
     this.turnTimer?.clear();
     this.windowTimer?.clear();
     this.botTimer?.clear();
@@ -389,7 +447,17 @@ export class GameTable {
     this.botTimer?.clear();
     this.botTimer = null;
     if (!this.match || this.phase !== "playing") return;
-    const seat = this.match.round.current;
+    let seat = this.match.round.current;
+    if (interruptOpen(this.match.round)) {
+      // Cửa sổ phản ứng: máy nào đang bị đòn hoặc phải bỏ lá thì quyết định.
+      const round = this.match.round;
+      const waiting = [
+        ...round.chaos!.hits.map((h) => h.seat),
+        ...round.chaos!.discards.map((d) => d.seat),
+      ].find((p) => this.botLevelOf(p) !== null);
+      if (waiting === undefined) return;
+      seat = waiting;
+    }
     const level = this.botLevelOf(seat);
     if (!level) return;
     const version = this.version;
@@ -398,8 +466,9 @@ export class GameTable {
         this.botTimer = null;
         if (!this.match || this.phase !== "playing" || this.version !== version) return;
         const round = this.match.round;
-        if (round.current !== seat || this.botLevelOf(seat) === null) return;
-        const action = createBot(level, () => this.random()).chooseAction(
+        if (this.botLevelOf(seat) === null) return;
+        if (round.current !== seat && !interruptOpen(round)) return;
+        const action = this.botFor(level).chooseAction(
           getPlayerView(round, seat),
           getLegalActions(round, seat),
         );
@@ -418,7 +487,8 @@ export class GameTable {
     const catcher = this.seats.find((s) => {
       if (s.seat === w.seat) return false;
       const level = this.botLevelOf(s.seat);
-      return level !== null && createBot(level, () => this.random()).wantsToCatch();
+      if (this.match?.round.chaos?.eliminated.includes(s.seat)) return false;
+      return level !== null && this.botFor(level).wantsToCatch();
     });
     if (!catcher) return;
     const delay = 900 + Math.round(this.random() * 1500);
@@ -513,9 +583,30 @@ function pickRules(input: unknown): Partial<RuleSet> {
 export function toAction(seat: number, intent: ClientIntent): Action {
   switch (intent.t) {
     case "play":
-      return { type: "play", seat, cardId: intent.cardId, chosenColor: intent.chosenColor };
-    case "jumpIn":
-      return { type: "jumpIn", seat, cardId: intent.cardId, chosenColor: intent.chosenColor };
+    case "jumpIn": {
+      const extra = toExtra(intent.extra);
+      return {
+        type: intent.t,
+        seat,
+        cardId: intent.cardId,
+        chosenColor: intent.chosenColor,
+        ...(extra ? { extra } : {}),
+      };
+    }
+    case "mirror":
+      return {
+        type: "mirror",
+        seat,
+        hitId: Number(intent.hitId),
+        cardId: Number(intent.cardId),
+        targetSeat: Number(intent.targetSeat),
+      };
+    case "acceptHit":
+      return { type: "acceptHit", seat, hitId: Number(intent.hitId) };
+    case "discardCards":
+      return { type: "discardCards", seat, cardIds: intArray(intent.cardIds) ?? [] };
+    case "ghostCharge":
+      return { type: "ghostCharge", seat };
     case "draw":
     case "pass":
     case "callLastCard":
@@ -528,4 +619,23 @@ export function toAction(seat: number, intent: ClientIntent): Action {
     default:
       throw new TableError("UNKNOWN_INTENT", `Ý định không hợp lệ: ${intent.t}`);
   }
+}
+
+function intArray(v: unknown): number[] | undefined {
+  if (!Array.isArray(v) || v.length > 20) return undefined;
+  return v.filter((x): x is number => Number.isInteger(x));
+}
+
+/** Lựa chọn kèm lá Hỗn loạn từ client: chỉ giữ trường đúng kiểu (core kiểm tra luật). */
+function toExtra(input: unknown): PlayExtra | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  const raw = input as Record<string, unknown>;
+  const out: PlayExtra = {};
+  if (Number.isInteger(raw.targetSeat)) out.targetSeat = raw.targetSeat as number;
+  if (typeof raw.lockColor === "string") out.lockColor = raw.lockColor as PlayExtra["lockColor"];
+  const gifts = intArray(raw.giftCardIds);
+  if (gifts) out.giftCardIds = gifts;
+  const extras = intArray(raw.extraCardIds);
+  if (extras) out.extraCardIds = extras;
+  return Object.keys(out).length ? out : undefined;
 }
