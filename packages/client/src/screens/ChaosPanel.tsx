@@ -83,7 +83,8 @@ export function EventBurst({ view }: { view: PlayerView }) {
   }, [shown]);
   if (!shown) return null;
   return (
-    <div className="event-burst" role="status" data-testid="event-burst">
+    // Bàn chơi vẽ hiệu ứng nổ (chaos-art); ở đây chỉ báo cho trình đọc màn hình.
+    <div className="sr-only" role="status" data-testid="event-burst">
       <strong>{chaosEventName(shown.kind)}</strong>
       <span>{chaosEventHelp(shown.kind)}</span>
     </div>

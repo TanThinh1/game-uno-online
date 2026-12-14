@@ -1,3 +1,9 @@
+import { useState } from "react";
+import {
+  getEffectsPreference,
+  setEffectsPreference,
+  type EffectsPreference,
+} from "../game/chaos-art";
 import { useT } from "../game/i18n";
 import { updateSettings, useSettings, type Lang } from "../game/settings";
 import { playSfx } from "../game/audio";
@@ -6,6 +12,7 @@ import { playSfx } from "../game/audio";
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const s = useSettings();
+  const [effects, setEffects] = useState<EffectsPreference>(getEffectsPreference);
   return (
     <div className="overlay" onClick={onClose}>
       <div
@@ -20,6 +27,21 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <select value={s.lang} onChange={(e) => updateSettings({ lang: e.target.value as Lang })}>
             <option value="vi">Tiếng Việt</option>
             <option value="en">English</option>
+          </select>
+        </label>
+        <label className="setting">
+          <span>{t("effects")}</span>
+          <select
+            value={effects}
+            onChange={(e) => {
+              const v = e.target.value as EffectsPreference;
+              setEffectsPreference(v);
+              setEffects(v);
+            }}
+          >
+            <option value="auto">{t("effectsAuto")}</option>
+            <option value="full">{t("effectsFull")}</option>
+            <option value="light">{t("effectsLight")}</option>
           </select>
         </label>
         <label className="setting">

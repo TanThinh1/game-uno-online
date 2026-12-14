@@ -4,6 +4,16 @@ import type { LobbyInfo, SeatSnapshot } from "@gamebai/server/protocol";
 import { COLOR_META } from "@gamebai/shared-types";
 import { colorName as colorLabel, lastCardCall, t } from "./i18n";
 import { createCardSprite } from "./cardSprite";
+import {
+  FpsWatch,
+  bombShake,
+  chaosMeter,
+  createChaosCardSprite,
+  loadChaosArt,
+  mirrorShield,
+  playEventBurst,
+} from "./chaos-art";
+import { chaosEventHelp, chaosEventName } from "./i18n";
 import { hexToNumber } from "./cards";
 import { tableMetrics, type TableMetrics } from "./layout";
 
@@ -70,12 +80,26 @@ export class TableScene {
     app.renderer.on("resize", this.onResize);
   }
 
-  private readonly onTick = (t: { deltaMS: number }) => this.tick(t.deltaMS);
+  private readonly fps = new FpsWatch();
+  private artRequested = false;
+  private readonly onTick = (t: { deltaMS: number }) => {
+    if (this.snap?.view.chaos) this.fps.sample(t.deltaMS);
+    this.tick(t.deltaMS);
+  };
+
+  /** Ván Hỗn loạn dùng bộ lá "đêm huyền ảo" của luồng thiết kế cho mọi lá và mặt sau. */
+  private cardSprite(card: Parameters<typeof createCardSprite>[0], w: number, h: number) {
+    return this.snap?.view.chaos ? createChaosCardSprite(card, w, h) : createCardSprite(card, w, h);
+  }
   private readonly onResize = () => this.render();
 
   setState(snap: SeatSnapshot | null, lobby: LobbyInfo | null, skew: number) {
     if (snap?.view.seat !== this.snap?.view.seat) this.selected = null;
     this.snap = snap;
+    if (snap?.view.chaos && !this.artRequested) {
+      this.artRequested = true;
+      void loadChaosArt().catch((e: unknown) => console.warn("Không tải được tranh Hỗn loạn", e));
+    }
     this.lobby = lobby;
     this.skew = skew;
     if (this.selected !== null && !snap?.view.hand.some((c) => c.id === this.selected)) {
@@ -186,13 +210,9 @@ export class TableScene {
     c.addChild(label);
 
     if (chaos?.bomb?.holder === seat) {
-      // Mây Giông lơ lửng trên đầu người đang giữ (hình tạm, luồng thiết kế sẽ thay).
-      const cloud = new Text({
-        text: `☁ ${chaos.bomb.power}`,
-        style: { ...TEXT_STYLE, fontSize: 14, fontWeight: "800", fill: 0xffd166 },
-      });
-      cloud.anchor.set(0.5);
-      cloud.position.set(-24, -30);
+      // Mây Giông lơ lửng cạnh người đang giữ; to hơn khi đã gộp nhiều đám.
+      const cloud = bombShake(Math.min(1, chaos.bomb.power / 15), 20);
+      cloud.position.set(-30, -30);
       c.addChild(cloud);
     }
 
@@ -218,7 +238,7 @@ export class TableScene {
     // Bộ rút: vài lá úp chồng lên nhau.
     const layers = Math.min(3, Math.ceil(view.drawPileCount / 20));
     for (let i = 0; i < layers; i++) {
-      const back = createCardSprite(null, cardW, cardH);
+      const back = this.cardSprite(null, cardW, cardH);
       back.position.set(this.pilePos.x - i * 2, this.pilePos.y - i * 2);
       this.table.addChild(back);
     }
@@ -237,9 +257,15 @@ export class TableScene {
       .stroke({ width: 4, color, alpha: view.currentColor ? 1 : 0.3 });
     glow.position.set(this.discardPos.x, this.discardPos.y);
     this.table.addChild(glow);
-    const top = createCardSprite(view.topCard, cardW, cardH);
+    const top = this.cardSprite(view.topCard, cardW, cardH);
     top.position.set(this.discardPos.x, this.discardPos.y);
     this.table.addChild(top);
+    if (view.chaos) {
+      // Thanh Bão: vòng 12 sao quanh chồng bài.
+      const meter = chaosMeter(view.chaos.meter, cardH * 0.68);
+      meter.position.set(this.discardPos.x, this.discardPos.y);
+      this.table.addChild(meter);
+    }
 
     const colorName = view.currentColor ? colorLabel(view.currentColor) : t("anyColor");
     const dir = view.direction === 1 ? t("clockwise") : t("counterClockwise");
@@ -282,7 +308,7 @@ export class TableScene {
       const x = startX + i * step;
       const y = handY + Math.abs(t) * 14 - (isSelected ? cardH * 0.28 : canPlay ? 8 : 0);
       this.handPos.set(card.id, { x, y, rotation });
-      const sprite = createCardSprite(card, cardW, cardH);
+      const sprite = this.cardSprite(card, cardW, cardH);
       sprite.position.set(x, y);
       sprite.rotation = rotation;
       if (!canPlay && (myTurn || playable.size > 0)) sprite.alpha = 0.55;
@@ -332,7 +358,7 @@ export class TableScene {
           e.seat === me
             ? (this.handPos.get(e.card.id) ?? this.seatPos.get(me)!)
             : (this.seatPos.get(e.seat) ?? this.pilePos);
-        const sprite = createCardSprite(e.card, cardW, cardH);
+        const sprite = this.cardSprite(e.card, cardW, cardH);
         this.fly(sprite, from, this.discardPos, {
           duration: 380,
           fromScale: e.seat === me ? 1 : 0.5,
@@ -343,7 +369,7 @@ export class TableScene {
           e.seat === me ? { x: this.m.width / 2, y: this.m.handY } : this.seatPos.get(e.seat);
         if (!to) continue;
         for (let i = 0; i < Math.min(e.count, 6); i++) {
-          this.fly(createCardSprite(null, cardW, cardH), this.pilePos, to, {
+          this.fly(this.cardSprite(null, cardW, cardH), this.pilePos, to, {
             duration: 340,
             delay: i * 90,
             toScale: e.seat === me ? 1 : 0.45,
@@ -356,9 +382,27 @@ export class TableScene {
       } else if (e.type === "skipped") {
         this.floatText(t("fxSkipped"), this.seatPos.get(e.seat), 0xc9c3f0);
       } else if (e.type === "mirrored") {
-        this.floatText(t("fxMirror"), this.seatPos.get(e.targetSeat), 0x9be7ff);
+        const at = this.seatPos.get(e.seat);
+        const to = this.seatPos.get(e.targetSeat);
+        if (at && to) void mirrorShield(this.fx, at, to, { count: e.amount });
       } else if (e.type === "bomb" && e.what === "exploded") {
+        const target = this.seatPos.get(e.seat);
+        if (target) {
+          const cloud = bombShake(1, 26);
+          cloud.position.set(target.x, target.y - 50);
+          this.fx.addChild(cloud);
+          void cloud
+            .explode({ layer: this.fx, target, cards: e.power, shake: this.table, cardW, cardH })
+            .finally(() => {
+              if (!cloud.destroyed) cloud.destroy({ children: true });
+            });
+        }
         this.floatText(t("fxBomb"), this.seatPos.get(e.seat), 0xffd166);
+      } else if (e.type === "chaosEvent") {
+        void playEventBurst(this.fx, this.m.width, this.m.height, e.kind, {
+          label: chaosEventName(e.kind),
+          caption: chaosEventHelp(e.kind),
+        });
       } else if (e.type === "eliminated") {
         this.floatText(t("fxEliminated"), this.seatPos.get(e.seat), 0xe0457b);
       } else if (e.type === "dice") {
