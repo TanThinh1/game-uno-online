@@ -1,4 +1,4 @@
-export { createChaosCardSprite, drawChaosCard, type ChaosCardFace } from "./chaosCards";
+export { artKeyOf, createChaosCardSprite, drawChaosCard, type ChaosCardFace } from "./chaosCards";
 export {
   ChaosMeter,
   METER_MAX,
@@ -36,3 +36,4 @@ export {
   type EffectsLevel,
   type EffectsPreference,
 } from "./quality";
+export { ART_URLS, getArtTexture, hasArt, loadChaosArt } from "./artTextures";

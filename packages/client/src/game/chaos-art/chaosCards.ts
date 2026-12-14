@@ -7,7 +7,8 @@
  * - Mặt sau: trăng lưỡi liềm ôm cầu vồng mờ.
  * Gốc toạ độ ở tâm lá như createCardSprite để thay thế trực tiếp.
  */
-import { Container, FillGradient, Graphics, Text } from "pixi.js";
+import { Container, FillGradient, Graphics, Sprite, Text, type Texture } from "pixi.js";
+import { getArtTexture, hasArt, loadChaosArt } from "./artTextures";
 import { COLOR_META, type CardColor } from "@gamebai/shared-types";
 import { everyTick } from "./anim";
 import { drawCardIcon, isChaosCardKind, star4, type ChaosCardKind } from "./icons";
@@ -25,6 +26,23 @@ import {
   shade,
 } from "./palette";
 import { isLightEffects } from "./quality";
+
+/**
+ * Các biến thể đang được người dùng chọn trong phỏng vấn (câu 13 trở đi).
+ * Mặc định là bản đã duyệt; trang xem trước đổi để chụp mẫu so sánh.
+ */
+export interface ChaosArtStyle {
+  /** Mức trang trí nền: nhiều (cực quang, sao, vòng vạch), vừa, tối giản. */
+  decor: "rich" | "medium" | "minimal";
+  /** Góc lá mới: biểu tượng nhỏ, chỉ ký hiệu màu, hay biểu tượng to không ký hiệu. */
+  corner: "icon" | "symbol" | "bigicon";
+}
+
+export const chaosArtStyle: ChaosArtStyle = { decor: "rich", corner: "icon" };
+
+export function setChaosArtStyle(next: Partial<ChaosArtStyle>) {
+  Object.assign(chaosArtStyle, next);
+}
 
 /** Lá cần vẽ. kind là chuỗi để nhận cả loại lá cũ lẫn loại mới của Hỗn loạn. */
 export type ChaosCardFace =
@@ -71,6 +89,8 @@ function stars(g: Graphics, w: number, h: number, seed: number, count: number, i
 
 /** Dải cực quang: vài làn sóng mờ chồng lên nhau, không dùng bộ lọc để nhẹ máy. */
 function aurora(g: Graphics, w: number, h: number, colors: number[], seed: number) {
+  if (chaosArtStyle.decor === "minimal") return;
+  const soft = chaosArtStyle.decor === "medium";
   const rnd = seeded(seed + 7);
   const bands = colors.length;
   for (let i = 0; i < bands; i++) {
@@ -89,7 +109,8 @@ function aurora(g: Graphics, w: number, h: number, colors: number[], seed: numbe
     }
     const pts = [...top];
     for (let k = steps; k >= 0; k--) pts.push(bottom[k * 2]!, bottom[k * 2 + 1]!);
-    g.poly(pts).fill({ color: colors[i]!, alpha: 0.2 });
+    g.poly(pts).fill({ color: colors[i]!, alpha: soft ? 0.12 : 0.2 });
+    if (soft) continue;
     // Lõi sáng mảnh hơn ở giữa dải.
     const core = top.map((v, idx) => (idx % 2 ? v + thick * 0.25 : v));
     g.moveTo(core[0]!, core[1]!);
@@ -214,23 +235,14 @@ function drawBack(c: Container, w: number, h: number, r: number) {
   });
 }
 
-/**
- * Vẽ một lá Hỗn loạn (mặt trước, hoặc mặt sau khi face là null).
- * Thay được cho createCardSprite trong ván Hỗn loạn: cùng kích thước, gốc ở tâm.
- */
-export function createChaosCardSprite(face: ChaosCardFace | null, w: number, h: number): Container {
-  const c = new Container();
-  c.label = face
-    ? `chaos-card-${face.type}-${"kind" in face ? face.kind : face.value}`
-    : "chaos-card-back";
-  const r = Math.round(w * 0.12);
+/** Lá có tranh riêng (mặt sau là "mat-sau"); null khi chỉ vẽ bằng code. */
+export function artKeyOf(face: ChaosCardFace | null): string | null {
+  const key = !face ? "mat-sau" : face.type === "number" ? `nen-${face.color}` : face.kind;
+  return hasArt(key) ? key : null;
+}
 
-  if (!face) {
-    drawBack(c, w, h, r);
-    c.pivot.set(w / 2, h / 2);
-    return c;
-  }
-
+/** Hình vẽ code: dùng khi chưa có tranh hoặc tranh chưa tải xong. */
+function drawCodeFace(c: Container, face: ChaosCardFace, w: number, h: number, r: number) {
   const isNew = face.type !== "number" && isChaosCardKind(face.kind);
   const g = new Graphics();
   c.addChild(g);
@@ -239,12 +251,12 @@ export function createChaosCardSprite(face: ChaosCardFace | null, w: number, h: 
   if (face.type === "wild") {
     g.roundRect(0, 0, w, h, r).fill(bodyGradient(0x1a1338, 0x050414, h));
     aurora(g, w, h, RAINBOW, seed);
-    stars(g, w, h, seed, Math.round(w / 6), w * 0.08);
+    stars(g, w, h, seed, Math.round(w / (chaosArtStyle.decor === "rich" ? 6 : 12)), w * 0.08);
   } else {
     const col = colorHex(face.color);
     g.roundRect(0, 0, w, h, r).fill(bodyGradient(shade(col, -0.1), shade(col, -0.78), h));
     aurora(g, w, h, [shade(col, 0.55), shade(col, 0.3)], seed);
-    stars(g, w, h, seed, Math.round(w / 8), w * 0.08);
+    stars(g, w, h, seed, Math.round(w / (chaosArtStyle.decor === "rich" ? 8 : 16)), w * 0.08);
   }
 
   if (isNew) {
@@ -265,11 +277,15 @@ export function createChaosCardSprite(face: ChaosCardFace | null, w: number, h: 
   const ring = new Graphics();
   const R = w * 0.33;
   const cy = h / 2;
-  ring.circle(w / 2, cy, R).stroke({ width: Math.max(1, w * 0.012), color: WHITE, alpha: 0.45 });
-  ring
-    .circle(w / 2, cy, R * 0.86)
-    .stroke({ width: Math.max(1, w * 0.008), color: accent, alpha: 0.4 });
-  for (let i = 0; i < 12; i++) {
+  if (chaosArtStyle.decor !== "minimal") {
+    ring.circle(w / 2, cy, R).stroke({ width: Math.max(1, w * 0.012), color: WHITE, alpha: 0.45 });
+  }
+  if (chaosArtStyle.decor === "rich")
+    ring
+      .circle(w / 2, cy, R * 0.86)
+      .stroke({ width: Math.max(1, w * 0.008), color: accent, alpha: 0.4 });
+  const decor = chaosArtStyle.decor;
+  for (let i = 0; i < (decor === "rich" ? 12 : 0); i++) {
     const a2 = (i / 12) * Math.PI * 2;
     const r1 = R * (i % 3 === 0 ? 0.8 : 0.88);
     ring
@@ -277,7 +293,7 @@ export function createChaosCardSprite(face: ChaosCardFace | null, w: number, h: 
       .lineTo(w / 2 + Math.cos(a2) * R, cy + Math.sin(a2) * R);
   }
   ring.stroke({ width: Math.max(1, w * 0.01), color: WHITE, alpha: 0.5 });
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < (decor === "minimal" ? 0 : 4); i++) {
     const a2 = (i * Math.PI) / 2 - Math.PI / 2;
     star4(ring, w / 2 + Math.cos(a2) * R, cy + Math.sin(a2) * R, w * 0.035, WHITE);
   }
@@ -322,11 +338,31 @@ export function createChaosCardSprite(face: ChaosCardFace | null, w: number, h: 
     c.addChild(shadow, big);
   }
 
+  drawCorners(c, face, w, h, isNew, glyph, dark);
+  if (isNew) addSheen(c, w, h, r, seed % SHEEN_PERIOD_MS);
+}
+
+function drawCorners(
+  c: Container,
+  face: ChaosCardFace,
+  w: number,
+  h: number,
+  isNew: boolean,
+  glyph: string | null,
+  dark: number,
+  backing = false,
+) {
   // Góc chuẩn như bài tây: chỉ số và ký hiệu màu ở góc trái trên, lặp lại xoay ngược ở góc phải dưới.
   const cornerX = isNew ? w * 0.2 : w * 0.16;
   const cornerY = isNew ? w * 0.12 : w * 0.07;
   for (const flip of [false, true]) {
     const corner = new Container();
+    if (backing) {
+      // Quầng tối sau chỉ số để đọc rõ trên tranh.
+      const bg = new Graphics();
+      bg.ellipse(0, w * 0.13, w * 0.15, w * 0.21).fill({ color: NIGHT_INK, alpha: 0.55 });
+      corner.addChild(bg);
+    }
     const idxSize = w * (glyph && glyph.length > 1 ? 0.17 : 0.19);
     const idxFont = glyph === "⊘" ? idxSize * 0.78 : idxSize;
     if (glyph) {
@@ -342,15 +378,28 @@ export function createChaosCardSprite(face: ChaosCardFace | null, w: number, h: 
       });
       t.anchor.set(0.5, 0);
       corner.addChild(t);
-    } else {
+    } else if (chaosArtStyle.corner !== "symbol") {
+      const big = chaosArtStyle.corner === "bigicon";
       const mini = new Graphics();
-      drawCardIcon(mini, (face as { kind: string }).kind as ChaosCardKind, idxSize * 0.5);
-      mini.position.set(0, idxSize * 0.5);
+      drawCardIcon(
+        mini,
+        (face as { kind: string }).kind as ChaosCardKind,
+        idxSize * (big ? 0.8 : 0.5),
+      );
+      mini.position.set(big ? idxSize * 0.25 : 0, idxSize * (big ? 0.75 : 0.5));
       corner.addChild(mini);
     }
     const mark = new Graphics();
-    const my = glyph ? idxFont * 1.42 : idxSize * 1.28;
-    const ms = w * 0.055;
+    const onlySymbol = !glyph && chaosArtStyle.corner === "symbol";
+    const bigIcon = !glyph && chaosArtStyle.corner === "bigicon";
+    const my = glyph
+      ? idxFont * 1.42
+      : onlySymbol
+        ? idxSize * 0.45
+        : bigIcon
+          ? idxSize * 1.85
+          : idxSize * 1.28;
+    const ms = w * (onlySymbol ? 0.08 : bigIcon ? 0.045 : 0.055);
     if (face.type === "wild") {
       RAINBOW.forEach((col, i) => {
         mark
@@ -369,8 +418,110 @@ export function createChaosCardSprite(face: ChaosCardFace | null, w: number, h: 
     }
     c.addChild(corner);
   }
+}
 
-  if (isNew) addSheen(c, w, h, r, seed % SHEEN_PERIOD_MS);
+/**
+ * Lá có tranh: tranh tràn cả lá (đã có khung vàng chạm trổ), code phủ khung và quầng theo màu
+ * lá (câu 17), số ở giữa với lá số, chỉ số ở hai góc.
+ */
+function drawArtFace(
+  c: Container,
+  face: ChaosCardFace | null,
+  tex: Texture,
+  w: number,
+  h: number,
+  r: number,
+) {
+  const art = new Sprite(tex);
+  art.width = w;
+  art.height = h;
+  const mask = new Graphics().roundRect(0, 0, w, h, r).fill(WHITE);
+  art.mask = mask;
+  c.addChild(mask, art);
+  if (!face) return;
+
+  const isNew = face.type !== "number" && isChaosCardKind(face.kind);
+  const col = face.type === "wild" ? null : colorHex(face.color);
+  const dark = col === null ? NIGHT_INK : shade(col, -0.65);
+  const g = new Graphics();
+  c.addChild(g);
+  if (col !== null) {
+    // Quầng màu: viền ngoài đậm, hai lớp mờ dần vào trong.
+    const lw = Math.max(2, w * 0.045);
+    g.roundRect(lw * 1.6, lw * 1.6, w - lw * 3.2, h - lw * 3.2, r * 0.8).stroke({
+      width: lw * 1.6,
+      color: col,
+      alpha: 0.22,
+    });
+    g.roundRect(lw * 0.9, lw * 0.9, w - lw * 1.8, h - lw * 1.8, r * 0.85).stroke({
+      width: lw * 0.8,
+      color: shade(col, 0.25),
+      alpha: 0.45,
+    });
+    g.roundRect(lw / 2, lw / 2, w - lw, h - lw, r).stroke({ width: lw, color: col });
+  } else {
+    g.roundRect(1, 1, w - 2, h - 2, r).stroke({
+      width: Math.max(2, w * 0.03),
+      color: GOLD,
+      alpha: 0.9,
+    });
+  }
+
+  const glyph = isNew ? null : oldGlyph(face);
+  if (face.type === "number" && glyph) {
+    const accent = shade(col!, 0.55);
+    const size = Math.round(h * 0.33);
+    const big = new Text({
+      text: glyph,
+      style: {
+        fontFamily: FONT,
+        fontWeight: "800",
+        fontSize: size,
+        fill: vgrad(WHITE, shade(accent, 0.35)),
+        stroke: { color: dark, width: Math.max(3, w * 0.045), join: "round" },
+        dropShadow: { color: 0x000000, alpha: 0.6, blur: w * 0.04, distance: w * 0.025, angle: 1 },
+      },
+    });
+    big.anchor.set(0.5);
+    big.position.set(w / 2, h / 2);
+    c.addChild(big);
+  }
+  drawCorners(c, face, w, h, isNew, glyph, dark, true);
+  if (isNew) addSheen(c, w, h, r, seedOf(face, "") % SHEEN_PERIOD_MS);
+}
+
+function drawFace(body: Container, face: ChaosCardFace | null, w: number, h: number, r: number) {
+  const key = artKeyOf(face);
+  const tex = key ? getArtTexture(key) : null;
+  if (tex) drawArtFace(body, face, tex, w, h, r);
+  else if (face) drawCodeFace(body, face, w, h, r);
+  else drawBack(body, w, h, r);
+}
+
+/**
+ * Vẽ một lá Hỗn loạn (mặt trước, hoặc mặt sau khi face là null).
+ * Thay được cho createCardSprite trong ván Hỗn loạn: cùng kích thước, gốc ở tâm.
+ * Khi tranh chưa tải xong, lá hiện hình vẽ code rồi tự đổi sang tranh.
+ */
+export function createChaosCardSprite(face: ChaosCardFace | null, w: number, h: number): Container {
+  const c = new Container();
+  c.label = face
+    ? `chaos-card-${face.type}-${"kind" in face ? face.kind : face.value}`
+    : "chaos-card-back";
+  const r = Math.round(w * 0.12);
+  let body = new Container();
+  c.addChild(body);
+  drawFace(body, face, w, h, r);
+  const key = artKeyOf(face);
+  if (key && !getArtTexture(key)) {
+    void loadChaosArt().then(() => {
+      if (c.destroyed || !getArtTexture(key)) return;
+      body.destroy({ children: true });
+      body = new Container();
+      c.addChildAt(body, 0);
+      drawFace(body, face, w, h, r);
+    });
+  }
   c.pivot.set(w / 2, h / 2);
   return c;
 }

@@ -1,11 +1,17 @@
 /**
  * Trang xem trước bộ hình Hỗn loạn khi phát triển: chạy `pnpm --filter @gamebai/client dev`
  * rồi mở /src/game/chaos-art/preview.html. Không nằm trong bản build.
- * ?scene=cards (mặc định) | meter | burst | storm | mirror, &light=1 để xem mức Nhẹ.
+ * ?scene=cards (mặc định) | meter | burst | storm | mirror, &light=1 để xem mức Nhẹ,
+ * &art=0 để xem hình vẽ code (khi chưa có tranh).
  */
 import { Application, Container, Text } from "pixi.js";
 import { COLORS } from "@gamebai/shared-types";
-import { createChaosCardSprite, type ChaosCardFace } from "./chaosCards";
+import {
+  createChaosCardSprite,
+  setChaosArtStyle,
+  type ChaosArtStyle,
+  type ChaosCardFace,
+} from "./chaosCards";
 import { bombShake, chaosMeter, mirrorShield, playEventBurst } from "./chaosEffects";
 import {
   CHAOS_ACTION_KINDS,
@@ -15,6 +21,7 @@ import {
   type EventKind,
 } from "./icons";
 import { setEffectsPreference } from "./quality";
+import { loadChaosArt } from "./artTextures";
 
 const params = new URLSearchParams(location.search);
 const scene = params.get("scene") ?? "cards";
@@ -57,6 +64,7 @@ async function main() {
     autoDensity: true,
   });
   document.body.appendChild(app.canvas);
+  if (params.get("art") !== "0") await loadChaosArt();
   const root = new Container();
   app.stage.addChild(root);
   const W = 84;
@@ -111,6 +119,46 @@ async function main() {
       t.anchor.set(0.5, 0);
       t.position.set(b.x, b.y + 36);
       root.addChild(t);
+    });
+  }
+
+  if (scene === "compare") {
+    // ?scene=compare&key=decor&values=rich,medium,minimal&labels=A...,B...,C...
+    const key = (params.get("key") ?? "decor") as keyof ChaosArtStyle;
+    const values = (params.get("values") ?? "rich,medium,minimal").split(",");
+    const labels = (params.get("labels") ?? values.join("|")).split("|");
+    const hand: (ChaosCardFace | null)[] = [
+      { type: "number", color: "tim", value: 7 },
+      { type: "action", color: "cam", kind: "guong" },
+      { type: "number", color: "ngoc", value: 3 },
+      { type: "action", color: "hong", kind: "xucxac" },
+      { type: "wild", kind: "bom" },
+      { type: "action", color: "ngoc", kind: "chan" },
+      { type: "wild", kind: "doimau4" },
+    ];
+    const big: ChaosCardFace[] = [
+      { type: "number", color: "cam", value: 5 },
+      { type: "action", color: "tim", kind: "muabai" },
+      { type: "wild", kind: "khoamau" },
+    ];
+    values.forEach((v, row) => {
+      setChaosArtStyle({ [key]: v } as Partial<ChaosArtStyle>);
+      const y = 40 + row * 250;
+      root.addChild(label(labels[row] ?? v, 16, y - 30, 18));
+      // Bên trái: lá to; bên phải: tay bài cỡ thật trên điện thoại (63 x 91).
+      big.forEach((f, i) => {
+        const s = createChaosCardSprite(f, 126, 183);
+        s.position.set(16 + 63 + i * 136, y + 92);
+        root.addChild(s);
+      });
+      hand.forEach((f, i) => {
+        const s = createChaosCardSprite(f, 63, 91);
+        const t = i - (hand.length - 1) / 2;
+        s.position.set(640 + t * 40, y + 120 + Math.abs(t) * 4);
+        s.rotation = t * 0.07;
+        root.addChild(s);
+      });
+      root.addChild(label("cỡ thật trên điện thoại", 555, y + 185, 12));
     });
   }
 
