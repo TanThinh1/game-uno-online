@@ -2,7 +2,17 @@
  * Đa ngôn ngữ Việt và Anh. Từ điển nhỏ viết tay, không cần thư viện. Thêm chữ mới: thêm khoá
  * vào cả hai bảng (TypeScript báo lỗi nếu bảng tiếng Anh thiếu khoá).
  */
-import { BRAND, CARD_KIND_NAMES, COLOR_META, type CardColor } from "@gamebai/shared-types";
+import {
+  BRAND,
+  CARD_KIND_NAMES,
+  CHAOS_CARD_HELP,
+  CHAOS_EVENT_NAMES,
+  COLOR_META,
+  type CardColor,
+  type ChaosActionKind,
+  type ChaosEventKind,
+  type ChaosWildKind,
+} from "@gamebai/shared-types";
 import { useSettings, type Lang } from "./settings";
 
 const vi = {
@@ -169,6 +179,75 @@ const vi = {
   back: "Lại",
   done: "Chơi thôi",
   skip: "Bỏ qua",
+  // Chế độ Hỗn loạn
+  chaosMode: "Hỗn loạn",
+  playChaos: "Chơi Hỗn loạn với máy",
+  chaosModeHint: "1 ván, 8 lá mới, thanh Bão nổ biến cố bất ngờ. Từ 30 lá là bị loại.",
+  chaosRule: "Chế độ Hỗn loạn",
+  chaosRulesLocked: "Hỗn loạn tự đặt luật: 1 ván, chỉ bật Cộng dồn.",
+  meter: "Thanh Bão {n}/12",
+  bombOn: "Mây Giông trên đầu {name} · rút {n}",
+  lockOn: "Nhật Thực che màu {color}",
+  rainOn: "Mưa Rào đang dồn {n}",
+  rainTitle: "Mưa Rào {n}: nối Mưa Rào hoặc chịu",
+  rainBreak: "Chịu (cả bàn trừ người nối cuối rút {n})",
+  hitTitle: "Bạn bị bắt rút {n} lá",
+  hitGift: "Có người đưa bạn {n} lá",
+  mirrorTo: "Dội sang {name}",
+  acceptHit: "Chịu",
+  hitHint: "Bạn có Phản Quang: dội đi trong {s} giây",
+  discardTitle: "Chọn {n} lá để bỏ",
+  discardConfirm: "Bỏ {n} lá",
+  discardHint: "Hết giờ thì máy chọn giúp.",
+  pickTarget: "Dội phạt sang ai?",
+  giftTitle: "Gió Đưa: đưa 2 lá cho ai?",
+  giftPick: "Chọn lá để đưa (không chọn thì máy chọn):",
+  lockPick: "Nhật Thực: che màu nào?",
+  extraTitle: "Cầu Vồng Đôi: đánh kèm lá cùng số?",
+  playAlone: "Chỉ đánh 1 lá",
+  playWith: "Đánh {n} lá",
+  cancel: "Huỷ",
+  ghostBanner: "Bạn đã bị loại, giờ là hồn ma: xem bàn và nạp thanh Bão.",
+  ghostCharge: "Nạp thanh Bão (+1)",
+  ghostWait: "Hồn ma nạp được 1 lần mỗi vòng",
+  ghostTag: "Hồn ma",
+  evEliminated: "{who} bị loại (từ 30 lá)",
+  evMirrored: "{who} dội {n} lá sang {target}",
+  evDice: "{who} tung Xúc Xắc: mặt {n}",
+  evGift: "{who} đưa {n} lá cho {target}",
+  evHandSwap: "{who} đổi bài với {target}",
+  evRain: "{who} gọi Mưa Rào ({n})",
+  evRainBroke: "Mưa Rào gãy: cả bàn rút {n}",
+  evFaded: "{who} xả {n} lá cùng màu",
+  evLocked: "{who} che màu {color}",
+  evDiscarded: "{who} bỏ {n} lá",
+  evGhost: "Hồn ma {who} nạp thanh Bão",
+  evHandsPassed: "Cả bàn chuyền bài cho người kế",
+  evStarFlip: "Sao Băng: mỗi người lật 1 lá",
+  evColorChanged: "Màu mới: {color}",
+  evChaosEvent: "Cơn {name}!",
+  evBombLanded: "Mây Giông kéo đến chỗ {who}",
+  evBombExploded: "Mây Giông nổ: {who} rút {n}",
+  evBombMerged: "Hai đám mây gộp lại: nổ là rút {n}",
+  fxMirror: "Dội!",
+  fxBomb: "Sấm sét!",
+  fxEliminated: "Bị loại",
+  ranking: "Xếp hạng",
+  titlesHead: "Danh hiệu",
+  eliminatedShort: "bị loại",
+  cardsShort: "{n} lá",
+  title_vuaGuong: "Vua Phản Quang",
+  title_nanNhanBom: "Nạn nhân Mây Giông",
+  title_honMaPha: "Hồn ma phá nhất",
+  title_nguoiGoiBao: "Người gọi bão",
+  title_tayNhatRac: "Tay nhặt rác",
+  title_latKeo: "Lật kèo",
+  newCard: "Lá mới: {name}",
+  effectLeft: "{name} · {n} lượt",
+  revealed: "Trăng Rằm: bài mọi người",
+  sunRain: "Nắng: {sun} · Mưa: {rain}",
+  helpHold: "Chạm giữ một lá để xem mô tả.",
+  reactWait: "Đang chờ {name} phản ứng · {s} giây",
 };
 
 export type MessageKey = keyof typeof vi;
@@ -328,6 +407,76 @@ const en: Record<MessageKey, string> = {
   back: "Back",
   done: "Let's play",
   skip: "Skip",
+  // Chế độ Hỗn loạn
+  chaosMode: "Chaos",
+  playChaos: "Play Chaos with bots",
+  chaosModeHint:
+    "One round, 8 new cards, a Storm meter that sets off surprises. Reach 30 cards and you are out.",
+  chaosRule: "Chaos mode",
+  chaosRulesLocked: "Chaos sets its own rules: one round, stacking only.",
+  meter: "Storm {n}/12",
+  bombOn: "Storm cloud over {name} · takes {n}",
+  lockOn: "Eclipse hides {color}",
+  rainOn: "Downpour building: {n}",
+  rainTitle: "Downpour {n}: chain it or take it",
+  rainBreak: "Take it (everyone but the last player takes {n})",
+  hitTitle: "You must take {n} cards",
+  hitGift: "Someone is giving you {n} cards",
+  mirrorTo: "Reflect to {name}",
+  acceptHit: "Take it",
+  hitHint: "You hold a Reflect: send it away within {s}s",
+  discardTitle: "Pick {n} cards to drop",
+  discardConfirm: "Drop {n}",
+  discardHint: "If time runs out, the game picks for you.",
+  pickTarget: "Reflect the penalty to whom?",
+  giftTitle: "Breeze Gift: give 2 cards to whom?",
+  giftPick: "Pick cards to give (or let the game pick):",
+  lockPick: "Eclipse: hide which color?",
+  extraTitle: "Double Rainbow: play matching numbers too?",
+  playAlone: "Play just 1",
+  playWith: "Play {n} cards",
+  cancel: "Cancel",
+  ghostBanner: "You are out and now a ghost: watch and charge the Storm meter.",
+  ghostCharge: "Charge the Storm (+1)",
+  ghostWait: "Ghosts charge once per lap",
+  ghostTag: "Ghost",
+  evEliminated: "{who} is out (30+ cards)",
+  evMirrored: "{who} reflects {n} cards to {target}",
+  evDice: "{who} rolls the Prism Dice: {n}",
+  evGift: "{who} gives {n} cards to {target}",
+  evHandSwap: "{who} swaps hands with {target}",
+  evRain: "{who} calls a Downpour ({n})",
+  evRainBroke: "The Downpour breaks: everyone takes {n}",
+  evFaded: "{who} drops {n} cards of one color",
+  evLocked: "{who} hides {color}",
+  evDiscarded: "{who} drops {n} cards",
+  evGhost: "Ghost {who} charges the Storm",
+  evHandsPassed: "Everyone passes their hand on",
+  evStarFlip: "Shooting Star: everyone flips a card",
+  evColorChanged: "New color: {color}",
+  evChaosEvent: "{name}!",
+  evBombLanded: "A storm cloud gathers over {who}",
+  evBombExploded: "The storm strikes: {who} takes {n}",
+  evBombMerged: "Two clouds merge: it now hits for {n}",
+  fxMirror: "Reflect!",
+  fxBomb: "Thunder!",
+  fxEliminated: "Out",
+  ranking: "Ranking",
+  titlesHead: "Titles",
+  eliminatedShort: "out",
+  cardsShort: "{n} cards",
+  title_vuaGuong: "Reflect King",
+  title_nanNhanBom: "Storm Magnet",
+  title_honMaPha: "Wildest Ghost",
+  title_nguoiGoiBao: "Storm Caller",
+  title_tayNhatRac: "Card Collector",
+  title_latKeo: "Comeback Kid",
+  newCard: "New card: {name}",
+  effectLeft: "{name} · {n} turns",
+  revealed: "Full Moon: everyone's hand",
+  sunRain: "Sun: {sun} · Rain: {rain}",
+  helpHold: "Press and hold a card to read what it does.",
+  reactWait: "Waiting for {name} to react · {s}s",
 };
 
 const TABLES: Record<Lang, Record<MessageKey, string>> = { vi, en };
@@ -374,3 +523,19 @@ export function gameName(lang: Lang = useSettings.getState().lang) {
 }
 
 export const BOT_LEVEL_KEYS = { de: "levelDe", thuong: "levelThuong", kho: "levelKho" } as const;
+
+export function chaosEventName(kind: ChaosEventKind, lang: Lang = useSettings.getState().lang) {
+  return CHAOS_EVENT_NAMES[kind][lang];
+}
+
+export function chaosEventHelp(kind: ChaosEventKind, lang: Lang = useSettings.getState().lang) {
+  const e = CHAOS_EVENT_NAMES[kind];
+  return lang === "en" ? e.helpEn : e.helpVi;
+}
+
+export function chaosCardHelp(
+  kind: ChaosActionKind | ChaosWildKind,
+  lang: Lang = useSettings.getState().lang,
+) {
+  return CHAOS_CARD_HELP[kind][lang];
+}

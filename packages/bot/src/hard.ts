@@ -158,6 +158,7 @@ export function sampleWorld(view: PlayerView, legal: readonly LegalAction[], rng
         }
       : null,
     pendingSwap: view.pendingSwap,
+    chaos: null,
     preCalled,
     lastCardWindow: view.lastCardWindow ? { ...view.lastCardWindow } : null,
     timeouts: view.players.map(() => 0),
@@ -233,6 +234,7 @@ function viewLite(s: RoundState, seat: number): PlayerView {
         }
       : null,
     pendingSwap: s.pendingSwap,
+    chaos: null,
     drawnCardId: s.current === seat ? s.drawnCardId : null,
     hasDrawn: s.current === seat && s.hasDrawn,
     lastCardWindow: s.lastCardWindow,

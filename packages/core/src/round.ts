@@ -7,17 +7,34 @@ import {
   type CardColor,
   type RuleSet,
 } from "@gamebai/shared-types";
-import { cardPoints, createDeck, HAND_SIZE } from "./deck.js";
+import {
+  breakRain,
+  chaosAcceptHit,
+  chaosAfterAction,
+  chaosDiscard,
+  chaosMirror,
+  chaosPlay,
+  chaosWinner,
+  closeInterrupt,
+  ghostCharge,
+  initialChaosState,
+  interruptOpen,
+  mustPlay,
+  onCaught,
+} from "./chaos.js";
+import { cardPoints, createChaosDeck, createDeck, HAND_SIZE, isChaosCard } from "./deck.js";
+import { checkTurn, drawCards, endTurn, fail, RuleError, takeFromHand } from "./internal.js";
 import { createRng, shuffle } from "./rng.js";
-import { canStackOn, hasColorInHand, isIdenticalToTop, matchesTop, seatAfter } from "./rules.js";
-import type {
-  Action,
-  ActionResult,
-  DrawReason,
-  ErrorCode,
-  GameEvent,
-  RoundState,
-} from "./types.js";
+import {
+  activeSeats,
+  canStackOn,
+  hasColorInHand,
+  hasLasting,
+  isIdenticalToTop,
+  matchesTop,
+  seatAfter,
+} from "./rules.js";
+import type { Action, ActionResult, GameEvent, PlayExtra, RoundState } from "./types.js";
 
 export interface StartRoundOptions {
   playerCount: number;
@@ -35,6 +52,14 @@ export interface StartRoundOptions {
 /** Ghép luật mở rộng với mặc định và kiểm tra giới hạn (đặc tả mục 10). */
 export function resolveRules(partial: Partial<RuleSet> = {}): RuleSet {
   const rules: RuleSet = { ...DEFAULT_RULES, ...partial };
+  if (rules.chaos) {
+    // Hỗn loạn: 1 ván, chỉ bật Cộng dồn (và rút xong đánh ngay như thường).
+    rules.stackTakeCards = true;
+    rules.sevenSwapZeroRotate = false;
+    rules.jumpIn = false;
+    rules.playAfterDraw = true;
+    rules.targetScore = 0;
+  }
   if (!Number.isInteger(rules.turnSeconds) || rules.turnSeconds < 10 || rules.turnSeconds > 60) {
     throw new RangeError(`turnSeconds phải từ 10 đến 60: ${rules.turnSeconds}`);
   }
@@ -56,7 +81,8 @@ export function startRound(options: StartRoundOptions): RoundState {
   }
   const rules = resolveRules(options.rules);
   const rng = createRng(seed);
-  let pile = options.deck ? options.deck.slice() : shuffle(createDeck(), rng);
+  const fresh = rules.chaos ? createChaosDeck(playerCount) : createDeck();
+  let pile = options.deck ? options.deck.slice() : shuffle(fresh, rng);
 
   const hands: Card[][] = Array.from({ length: playerCount }, () => []);
   for (let i = 0; i < HAND_SIZE; i++) {
@@ -67,7 +93,8 @@ export function startRound(options: StartRoundOptions): RoundState {
 
   // Lá đầu là ĐM4 thì trả về bộ rút, xáo lại, lật lá khác.
   let first = pile.pop()!;
-  while (first.type === "wild" && first.kind === "doimau4") {
+  // Hỗn loạn: lá mới cũng không được làm lá lật đầu.
+  while ((first.type === "wild" && first.kind === "doimau4") || isChaosCard(first)) {
     pile.push(first);
     pile = shuffle(pile, rng);
     first = pile.pop()!;
@@ -95,6 +122,7 @@ export function startRound(options: StartRoundOptions): RoundState {
     lastPlayedBy: null,
     winner: null,
     roundPoints: 0,
+    chaos: rules.chaos ? initialChaosState(playerCount) : null,
   };
 
   const firstPlayer = state.current;
@@ -106,23 +134,11 @@ export function startRound(options: StartRoundOptions): RoundState {
       state.current = dealer;
     } else {
       drawCards(state, firstPlayer, 2, [], "start");
+      if (state.chaos) state.chaos.stats.drawn[firstPlayer] = 2;
       state.current = seatAfter(state, firstPlayer);
     }
   }
   return state;
-}
-
-class RuleError extends Error {
-  constructor(
-    readonly code: ErrorCode,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-function fail(code: ErrorCode, message: string): never {
-  throw new RuleError(code, message);
 }
 
 const TURN_ACTIONS = new Set<Action["type"]>([
@@ -148,6 +164,12 @@ export function applyAction(state: RoundState, action: Action): ActionResult {
   const events: GameEvent[] = [];
   try {
     if ("seat" in action) checkSeat(s, action.seat);
+    if (s.chaos && TURN_ACTIONS.has(action.type)) {
+      if (interruptOpen(s)) fail("PENDING_DECISION", "Đang chờ cửa sổ phản ứng");
+      if ("seat" in action && s.chaos.eliminated.includes(action.seat)) {
+        fail("NOT_YOUR_TURN", "Người đã bị loại không đánh được");
+      }
+    }
     if (TURN_ACTIONS.has(action.type) && s.lastCardWindow) {
       // Cửa sổ bắt lỗi đóng khi người kế tiếp làm hành động đầu tiên (mục 7).
       events.push({ type: "windowClosed", seat: s.lastCardWindow.seat });
@@ -156,7 +178,7 @@ export function applyAction(state: RoundState, action: Action): ActionResult {
     switch (action.type) {
       case "play":
         checkTurn(s, action.seat);
-        play(s, action.seat, action.cardId, action.chosenColor, events, false);
+        play(s, action.seat, action.cardId, action.chosenColor, events, false, action.extra);
         break;
       case "draw":
         draw(s, action.seat, events);
@@ -175,7 +197,7 @@ export function applyAction(state: RoundState, action: Action): ActionResult {
         swapWith(s, action.seat, action.targetSeat, events);
         break;
       case "jumpIn":
-        jumpIn(s, action.seat, action.cardId, action.chosenColor, events);
+        jumpIn(s, action.seat, action.cardId, action.chosenColor, events, action.extra);
         break;
       case "callLastCard":
         callLastCard(s, action.seat, events);
@@ -193,8 +215,25 @@ export function applyAction(state: RoundState, action: Action): ActionResult {
           s.lastCardWindow = null;
         }
         break;
+      case "mirror":
+        chaosMirror(s, action.seat, action.hitId, action.cardId, action.targetSeat, events);
+        break;
+      case "acceptHit":
+        chaosAcceptHit(s, action.seat, action.hitId, events);
+        break;
+      case "discardCards":
+        chaosDiscard(s, action.seat, action.cardIds, events);
+        break;
+      case "ghostCharge":
+        ghostCharge(s, action.seat, events);
+        break;
+      case "closeInterrupt":
+        if (!s.chaos) fail("RULE_DISABLED", "Chỉ có ở chế độ Hỗn loạn");
+        closeInterrupt(s, events);
+        break;
     }
     if ("seat" in action && TURN_ACTIONS.has(action.type)) s.timeouts[action.seat] = 0;
+    chaosAfterAction(s, events);
     checkRoundEnd(s, events);
   } catch (err) {
     if (err instanceof RuleError) return { ok: false, error: err.code, message: err.message };
@@ -219,6 +258,30 @@ export function cloneState(state: RoundState): RoundState {
         }
       : null,
     lastCardWindow: state.lastCardWindow ? { ...state.lastCardWindow } : null,
+    chaos: state.chaos ? cloneChaos(state.chaos) : null,
+  };
+}
+
+function cloneChaos(c: NonNullable<RoundState["chaos"]>): NonNullable<RoundState["chaos"]> {
+  return {
+    ...c,
+    eliminated: c.eliminated.slice(),
+    bomb: c.bomb ? { ...c.bomb } : null,
+    lock: c.lock ? { ...c.lock } : null,
+    effects: c.effects.map((e) => ({ ...e })),
+    rain: c.rain ? { ...c.rain } : null,
+    hits: c.hits.map((h) => ({ ...h, cards: h.cards.slice() })),
+    discards: c.discards.map((d) => ({ ...d })),
+    ghostCooldown: c.ghostCooldown.slice(),
+    lastEvent: c.lastEvent ? { ...c.lastEvent } : null,
+    stats: {
+      mirrors: c.stats.mirrors.slice(),
+      bombHits: c.stats.bombHits.slice(),
+      ghostCharges: c.stats.ghostCharges.slice(),
+      storms: c.stats.storms.slice(),
+      drawn: c.stats.drawn.slice(),
+      maxHand: c.stats.maxHand.slice(),
+    },
   };
 }
 
@@ -228,60 +291,11 @@ function checkSeat(s: RoundState, seat: number) {
   }
 }
 
-function checkTurn(s: RoundState, seat: number) {
-  if (seat !== s.current) fail("NOT_YOUR_TURN", `Chưa đến lượt ghế ${seat}`);
-}
-
 function checkNoDecision(s: RoundState) {
   if (s.pendingPenalty) fail("PENDING_DECISION", "Đang phải chấp nhận hoặc nghi ngờ phạt");
   if (s.pendingSwap !== null) fail("PENDING_DECISION", "Đang phải chọn người đổi bài");
-}
-
-/**
- * Rút `count` lá cho `seat`. Hết bộ rút thì xáo chồng bài trừ lá đỉnh (mục 8);
- * vẫn hết thì rút được bao nhiêu hay bấy nhiêu. Trả về các lá đã rút.
- */
-function drawCards(
-  s: RoundState,
-  seat: number,
-  count: number,
-  events: GameEvent[],
-  reason: DrawReason,
-): Card[] {
-  const drawn: Card[] = [];
-  for (let i = 0; i < count; i++) {
-    if (s.drawPile.length === 0) reshuffle(s, events);
-    const card = s.drawPile.pop();
-    if (!card) break;
-    s.hands[seat]!.push(card);
-    drawn.push(card);
-  }
-  events.push({ type: "drew", seat, count: drawn.length, reason });
-  return drawn;
-}
-
-function reshuffle(s: RoundState, events: GameEvent[]) {
-  if (s.discard.length <= 1) return;
-  const top = s.discard.pop()!;
-  const rng = createRng(s.rngState);
-  // Lá Đổi màu không lưu màu đã chọn trên lá, nên quay về bộ rút là đã "mất màu".
-  s.drawPile = shuffle(s.discard, rng);
-  s.rngState = rng.state();
-  s.discard = [top];
-  events.push({ type: "reshuffled", count: s.drawPile.length });
-}
-
-function endTurn(s: RoundState, seat: number, steps = 1) {
-  s.current = seatAfter(s, seat, steps);
-  s.drawnCardId = null;
-  s.hasDrawn = false;
-  s.preCalled = null;
-}
-
-function takeFromHand(s: RoundState, seat: number, cardId: number): Card {
-  const card = s.hands[seat]!.find((c) => c.id === cardId);
-  if (!card) fail("CARD_NOT_IN_HAND", `Lá ${cardId} không có trên tay`);
-  return card;
+  if (s.chaos?.rain) fail("PENDING_DECISION", "Đang có Mưa Rào: nối hoặc chịu");
+  if (interruptOpen(s)) fail("PENDING_DECISION", "Đang chờ cửa sổ phản ứng");
 }
 
 function checkColor(color: CardColor | undefined): CardColor {
@@ -298,7 +312,12 @@ function play(
   chosenColor: CardColor | undefined,
   events: GameEvent[],
   jumpedIn: boolean,
+  extra?: PlayExtra,
 ) {
+  if (s.chaos) {
+    chaosPlay(s, seat, cardId, chosenColor, extra, events, jumpedIn);
+    return;
+  }
   if (s.pendingSwap !== null) fail("PENDING_DECISION", "Đang phải chọn người đổi bài");
   const hand = s.hands[seat]!;
   const card = takeFromHand(s, seat, cardId);
@@ -348,21 +367,21 @@ function play(
     if (special && card.value === 0) {
       rotateHands(s, events);
     }
-    endTurn(s, seat);
+    endTurn(s, seat, events);
     return;
   }
   if (card.type === "action") {
     if (card.kind === "chan") {
       events.push({ type: "skipped", seat: next });
-      endTurn(s, seat, 2);
+      endTurn(s, seat, events, 2);
     } else if (card.kind === "daochieu") {
       s.direction = s.direction === 1 ? -1 : 1;
       events.push({ type: "reversed", direction: s.direction });
       if (s.playerCount === 2) {
         events.push({ type: "skipped", seat: next });
-        endTurn(s, seat, 2);
+        endTurn(s, seat, events, 2);
       } else {
-        endTurn(s, seat);
+        endTurn(s, seat, events);
       }
     } else if (s.rules.stackTakeCards) {
       s.pendingPenalty = {
@@ -370,11 +389,11 @@ function play(
         kind: "rut2",
         challenge: null,
       };
-      endTurn(s, seat);
+      endTurn(s, seat, events);
     } else {
       drawCards(s, next, 2, events, "penalty");
       events.push({ type: "skipped", seat: next });
-      endTurn(s, seat, 2);
+      endTurn(s, seat, events, 2);
     }
     return;
   }
@@ -383,7 +402,7 @@ function play(
       ? { amount: s.pendingPenalty!.amount + 4, kind: "doimau4", challenge: null }
       : { amount: 4, kind: "doimau4", challenge: { by: seat, bluff } };
   }
-  endTurn(s, seat);
+  endTurn(s, seat, events);
 }
 
 function rotateHands(s: RoundState, events: GameEvent[]) {
@@ -397,54 +416,63 @@ function rotateHands(s: RoundState, events: GameEvent[]) {
 
 function draw(s: RoundState, seat: number, events: GameEvent[]) {
   checkTurn(s, seat);
-  if (s.pendingPenalty) {
-    // Đang bị phạt mà bấm rút thì coi như chấp nhận phạt.
+  if (s.pendingPenalty || s.chaos?.rain) {
+    // Đang bị phạt mà bấm rút thì coi như chấp nhận phạt (Hỗn loạn: gãy chuỗi Mưa Rào).
     acceptPenalty(s, seat, events);
     return;
   }
   checkNoDecision(s);
   if (s.hasDrawn) fail("ALREADY_DRAWN", "Mỗi lượt chỉ được rút 1 lá");
+  if (s.chaos && mustPlay(s, seat)) fail("MUST_PLAY", "Hạn Hán: có lá đánh được thì phải đánh");
   const [card] = drawCards(s, seat, 1, events, "draw");
   s.preCalled = null;
+  if (s.chaos?.eliminated.includes(seat)) return;
   if (card && s.rules.playAfterDraw && matchesTop(s, card)) {
     s.hasDrawn = true;
     s.drawnCardId = card.id;
     return;
   }
-  endTurn(s, seat);
+  endTurn(s, seat, events);
 }
 
 function pass(s: RoundState, seat: number, events: GameEvent[]) {
   checkTurn(s, seat);
   checkNoDecision(s);
   if (!s.hasDrawn) fail("MUST_DRAW_FIRST", "Phải rút trước khi bỏ lượt");
+  if (s.chaos && mustPlay(s, seat)) fail("MUST_PLAY", "Hạn Hán: có lá đánh được thì phải đánh");
   events.push({ type: "passed", seat });
-  endTurn(s, seat);
+  endTurn(s, seat, events);
 }
 
 function challenge(s: RoundState, seat: number, events: GameEvent[]) {
   checkTurn(s, seat);
   const info = s.pendingPenalty?.challenge;
   if (!info) fail("NO_PENDING_PENALTY", "Không có lá Đổi màu rút 4 để nghi ngờ");
+  const amount = s.pendingPenalty!.amount;
   s.pendingPenalty = null;
   events.push({ type: "challenged", seat, targetSeat: info.by, success: info.bluff });
   if (info.bluff) {
     // Nghi ngờ đúng: người đánh rút 4, người nghi ngờ đi lượt của mình (mục 6).
-    drawCards(s, info.by, 4, events, "challenge");
+    drawCards(s, info.by, amount, events, "challenge");
     return;
   }
-  drawCards(s, seat, 6, events, "challenge");
+  drawCards(s, seat, amount + 2, events, "challenge");
   events.push({ type: "skipped", seat });
-  endTurn(s, seat);
+  endTurn(s, seat, events);
 }
 
 function acceptPenalty(s: RoundState, seat: number, events: GameEvent[]) {
+  if (!s.pendingPenalty && s.chaos?.rain) {
+    // Gãy chuỗi Mưa Rào: rút xong vẫn đi lượt của mình.
+    breakRain(s, seat, events);
+    return;
+  }
   const pending = s.pendingPenalty;
   if (!pending) fail("NO_PENDING_PENALTY", "Không có phạt đang chờ");
   s.pendingPenalty = null;
   drawCards(s, seat, pending.amount, events, "penalty");
   events.push({ type: "skipped", seat });
-  endTurn(s, seat);
+  endTurn(s, seat, events);
 }
 
 function swapWith(s: RoundState, seat: number, target: number, events: GameEvent[]) {
@@ -460,7 +488,12 @@ function swapWith(s: RoundState, seat: number, target: number, events: GameEvent
   s.pendingSwap = null;
   s.lastCardWindow = null;
   events.push({ type: "swapped", seat, targetSeat: target });
-  endTurn(s, seat);
+  endTurn(s, seat, events);
+}
+
+/** Đánh chặn đang bật: luật mở rộng, hoặc biến cố Mưa Bóng Mây của chế độ Hỗn loạn. */
+export function jumpInEnabled(s: RoundState): boolean {
+  return s.rules.jumpIn || hasLasting(s, "muabongmay");
 }
 
 function jumpIn(
@@ -469,10 +502,11 @@ function jumpIn(
   cardId: number,
   chosenColor: CardColor | undefined,
   events: GameEvent[],
+  extra?: PlayExtra,
 ) {
-  if (!s.rules.jumpIn) fail("RULE_DISABLED", "Luật đánh chặn đang tắt");
+  if (!jumpInEnabled(s)) fail("RULE_DISABLED", "Luật đánh chặn đang tắt");
   if (seat === s.current) {
-    play(s, seat, cardId, chosenColor, events, false);
+    play(s, seat, cardId, chosenColor, events, false, extra);
     return;
   }
   checkNoDecision(s);
@@ -483,7 +517,7 @@ function jumpIn(
   s.drawnCardId = null;
   s.hasDrawn = false;
   s.preCalled = null;
-  play(s, seat, cardId, chosenColor, events, true);
+  play(s, seat, cardId, chosenColor, events, true, extra);
 }
 
 function callLastCard(s: RoundState, seat: number, events: GameEvent[]) {
@@ -509,25 +543,34 @@ function catchLastCard(s: RoundState, seat: number, target: number, events: Game
   if (!w || w.seat !== target || w.called || seat === target) {
     fail("CANNOT_CATCH", "Không bắt lỗi được lúc này");
   }
+  if (s.chaos?.eliminated.includes(seat)) fail("CANNOT_CATCH", "Hồn ma không bắt lỗi được");
   s.lastCardWindow = null;
   events.push({ type: "caught", seat, targetSeat: target });
   drawCards(s, target, 2, events, "caught");
+  if (s.chaos) onCaught(s, seat);
 }
 
 function timeout(s: RoundState, events: GameEvent[]) {
   const seat = s.current;
   const count = s.timeouts[seat]! + 1;
   events.push({ type: "timedOut", seat });
-  if (s.pendingPenalty) {
+  if (s.chaos?.rain && !s.pendingPenalty) breakRain(s, seat, events);
+  if (interruptOpen(s)) {
+    // Người gãy Mưa Rào cầm Phản Quang: lượt kết thúc, cửa sổ phản ứng vẫn chạy.
+    endTurn(s, seat, events);
+  } else if (s.chaos?.eliminated.includes(seat)) {
+    // Bị loại do gãy Mưa Rào: chuyển lượt ở chaosAfterAction.
+  } else if (s.pendingPenalty) {
     acceptPenalty(s, seat, events);
   } else if (s.pendingSwap === seat) {
     swapWith(s, seat, fewestCardsSeat(s, seat), events);
   } else if (s.hasDrawn) {
-    pass(s, seat, events);
+    events.push({ type: "passed", seat });
+    endTurn(s, seat, events);
   } else {
     // Rút 1 lá rồi bỏ lượt, không tự đánh lá vừa rút (mục 11).
     drawCards(s, seat, 1, events, "timeout");
-    endTurn(s, seat);
+    endTurn(s, seat, events);
   }
   s.timeouts[seat] = count;
 }
@@ -535,7 +578,7 @@ function timeout(s: RoundState, events: GameEvent[]) {
 /** Người ít bài nhất, hoà thì ghế gần nhất theo chiều chơi (hết giờ chọn đổi bài, mục 11). */
 export function fewestCardsSeat(s: RoundState, seat: number): number {
   let best = seatAfter(s, seat);
-  for (let k = 2; k < s.playerCount; k++) {
+  for (let k = 2; k < activeSeats(s).length; k++) {
     const other = seatAfter(s, seat, k);
     if (s.hands[other]!.length < s.hands[best]!.length) best = other;
   }
@@ -543,13 +586,19 @@ export function fewestCardsSeat(s: RoundState, seat: number): number {
 }
 
 function checkRoundEnd(s: RoundState, events: GameEvent[]) {
-  if (s.pendingPenalty || s.pendingSwap !== null) return;
-  // Thường chỉ người vừa đánh hết bài có 0 lá. Luật cộng dồn có thể làm hai người cùng hết:
-  // khi đó người đánh lá đỉnh thắng.
-  const empty = s.hands.map((h, i) => (h.length === 0 ? i : -1)).filter((i) => i >= 0);
-  if (empty.length === 0) return;
-  const winner =
-    s.lastPlayedBy !== null && empty.includes(s.lastPlayedBy) ? s.lastPlayedBy : empty[0]!;
+  if (s.phase !== "playing") return;
+  let winner: number | null;
+  if (s.chaos) {
+    winner = chaosWinner(s);
+    if (winner === null) return;
+  } else {
+    if (s.pendingPenalty || s.pendingSwap !== null) return;
+    // Thường chỉ người vừa đánh hết bài có 0 lá. Luật cộng dồn có thể làm hai người cùng hết:
+    // khi đó người đánh lá đỉnh thắng.
+    const empty = s.hands.map((h, i) => (h.length === 0 ? i : -1)).filter((i) => i >= 0);
+    if (empty.length === 0) return;
+    winner = s.lastPlayedBy !== null && empty.includes(s.lastPlayedBy) ? s.lastPlayedBy : empty[0]!;
+  }
   s.phase = "roundOver";
   s.winner = winner;
   s.roundPoints = s.hands.reduce(
@@ -557,12 +606,13 @@ function checkRoundEnd(s: RoundState, events: GameEvent[]) {
     0,
   );
   s.pendingSwap = null;
+  s.pendingPenalty = s.chaos ? null : s.pendingPenalty;
   s.lastCardWindow = null;
   s.drawnCardId = null;
   events.push({ type: "roundOver", winner, points: s.roundPoints });
 }
 
-/** Mọi lá đang ở bộ rút, chồng bài và các tay (để kiểm tra bất biến 108 lá). */
+/** Mọi lá đang ở bộ rút, chồng bài, các tay và đòn đang chờ (để kiểm tra bất biến số lá). */
 export function allZones(s: RoundState): Card[][] {
-  return [s.drawPile, s.discard, ...s.hands];
+  return [s.drawPile, s.discard, ...s.hands, ...(s.chaos?.hits.map((h) => h.cards) ?? [])];
 }

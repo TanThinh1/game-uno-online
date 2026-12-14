@@ -180,27 +180,32 @@ export function joinRoom(code: string, name: string) {
  * Chơi ngay với 3 máy mức Thường. Máy chủ chưa sẵn sàng (đang ngủ, đang khởi động) hoặc mất
  * mạng thì chơi ngay trên máy này, không phải chờ.
  */
-export async function playWithBots(name: string) {
+export async function playWithBots(name: string, chaos = false) {
   useGame.setState({ status: "connecting" });
   if (!navigator.onLine || !(await serverReadySoon(2500))) {
-    playOffline(name);
+    playOffline(name, chaos);
     return;
   }
   localStorage.setItem(NAME_KEY, name);
   // Không vào được máy chủ (vừa ngủ lại, mạng chập chờn): chơi trên máy luôn.
   if (!(await connect(() => getClient().create(ROOM_NAME, { name }), true))) {
-    playOffline(name);
+    playOffline(name, chaos);
     return;
   }
-  send({ t: "setBots", count: 3, level: "thuong" });
+  startWithBots(chaos);
+}
+
+/** Hỗn loạn chơi với 5 máy cho bàn đông, vui; chế độ thường 3 máy. */
+function startWithBots(chaos: boolean) {
+  if (chaos) send({ t: "setRules", rules: { chaos: true } });
+  send({ t: "setBots", count: chaos ? 5 : 3, level: "thuong" });
   send({ t: "start" });
 }
 
-export function playOffline(name: string) {
+export function playOffline(name: string, chaos = false) {
   localStorage.setItem(NAME_KEY, name);
   attach(new LocalRoom(name));
-  send({ t: "setBots", count: 3, level: "thuong" });
-  send({ t: "start" });
+  startWithBots(chaos);
 }
 
 let resuming: Promise<boolean> | null = null;

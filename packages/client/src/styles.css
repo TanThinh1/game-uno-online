@@ -460,3 +460,138 @@ select {
   font-size: 0.8rem;
   opacity: 0.8;
 }
+
+/* Chế độ Hỗn loạn (hình tạm; luồng thiết kế sẽ làm hình và hiệu ứng riêng). */
+.chaos-btn {
+  background: linear-gradient(90deg, #6c5ce7, #e0457b);
+  border-color: transparent;
+}
+.chaos-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 10px;
+}
+.storm-meter {
+  position: relative;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--the);
+  border: 1px solid var(--vien);
+  overflow: hidden;
+  font-size: 12px;
+  text-align: center;
+  line-height: 16px;
+}
+.storm-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #6c5ce7, var(--vang), var(--hong));
+  opacity: 0.75;
+  transition: width 0.4s ease;
+}
+.storm-meter span {
+  position: relative;
+}
+.chaos-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chip {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--the);
+  border: 1px solid var(--vien);
+}
+.chip.warn {
+  border-color: var(--vang);
+  color: var(--vang);
+}
+.chip.effect {
+  border-color: #9be7ff;
+}
+.event-burst {
+  position: fixed;
+  inset: 30% 8% auto;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  padding: 18px;
+  border-radius: 16px;
+  background: rgba(27, 22, 64, 0.92);
+  border: 2px solid var(--vang);
+  text-align: center;
+  pointer-events: none;
+  animation: burst 0.5s ease-out;
+}
+.event-burst strong {
+  font-size: 28px;
+  color: var(--vang);
+}
+@keyframes burst {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.card-help {
+  position: fixed;
+  left: 8%;
+  right: 8%;
+  bottom: 38%;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--the);
+  border: 1.5px solid #9be7ff;
+}
+.card-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 40vh;
+  overflow: auto;
+  margin: 8px 0;
+}
+.card-picker .pick {
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--vien);
+}
+.card-picker .pick.on {
+  border-color: var(--vang);
+}
+.ghost-banner {
+  opacity: 0.9;
+}
+.react-wait {
+  text-align: center;
+}
+.revealed {
+  font-size: 12px;
+  padding: 0 10px;
+}
+.ranking,
+.titles {
+  text-align: left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-burst {
+    animation: none;
+  }
+  .storm-fill {
+    transition: none;
+  }
+}

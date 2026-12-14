@@ -1,6 +1,6 @@
 import type { GameEvent } from "@gamebai/core";
 import { cardName } from "./cards";
-import { lastCardCall, t } from "./i18n";
+import { chaosEventName, colorName, lastCardCall, t } from "./i18n";
 
 /** Câu mô tả sự kiện cho nhật ký ván và trình đọc màn hình (theo ngôn ngữ đang chọn). */
 export function describeEvent(e: GameEvent, names: string[], me: number): string | null {
@@ -46,5 +46,40 @@ export function describeEvent(e: GameEvent, names: string[], me: number): string
       return null;
     case "roundOver":
       return t("evRoundOver", { who: who(e.winner), n: e.points });
+    case "chaosEvent":
+      return t("evChaosEvent", { name: chaosEventName(e.kind) });
+    case "eliminated":
+      return t("evEliminated", { who: who(e.seat) });
+    case "bomb":
+      if (e.what === "landed") return t("evBombLanded", { who: who(e.seat) });
+      if (e.what === "exploded") return t("evBombExploded", { who: who(e.seat), n: e.power });
+      if (e.what === "merged") return t("evBombMerged", { n: e.power });
+      return null;
+    case "mirrored":
+      return t("evMirrored", { who: who(e.seat), n: e.amount, target: who(e.targetSeat) });
+    case "dice":
+      return t("evDice", { who: who(e.seat), n: e.face });
+    case "gift":
+      return t("evGift", { who: who(e.seat), n: e.count, target: who(e.targetSeat) });
+    case "handSwap":
+      return t("evHandSwap", { who: who(e.seat), target: who(e.targetSeat) });
+    case "rain":
+      return t("evRain", { who: who(e.seat), n: e.count });
+    case "rainBroke":
+      return t("evRainBroke", { n: e.count });
+    case "faded":
+      return t("evFaded", { who: who(e.seat), n: e.count });
+    case "locked":
+      return t("evLocked", { who: who(e.seat), color: colorName(e.color) });
+    case "discarded":
+      return t("evDiscarded", { who: who(e.seat), n: e.count });
+    case "ghost":
+      return t("evGhost", { who: who(e.seat) });
+    case "handsPassed":
+      return t("evHandsPassed");
+    case "starFlip":
+      return t("evStarFlip");
+    case "colorChanged":
+      return t("evColorChanged", { color: colorName(e.color) });
   }
 }

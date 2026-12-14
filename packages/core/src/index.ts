@@ -6,3 +6,5 @@ export * from "./rules.js";
 export * from "./round.js";
 export * from "./view.js";
 export * from "./match.js";
+export * from "./chaos.js";
+export * from "./chaosRandom.js";

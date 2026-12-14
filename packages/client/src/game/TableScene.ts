@@ -10,7 +10,11 @@ import { tableMetrics, type TableMetrics } from "./layout";
 export interface SceneCallbacks {
   /** Người chơi chạm lần hai vào lá đang chọn: muốn đánh lá này. */
   onPlayCard(cardId: number): void;
+  /** Chạm giữ một lá trên tay (xem mô tả lá Hỗn loạn). */
+  onLongPressCard?(cardId: number): void;
 }
+
+const LONG_PRESS_MS = 500;
 
 interface Point {
   x: number;
@@ -139,6 +143,9 @@ export class TableScene {
     const c = new Container();
     c.position.set(x, y);
     if (player && !player.connected && !player.bot) c.alpha = 0.5;
+    const chaos = view.chaos;
+    const ghost = chaos?.eliminated.includes(seat) ?? false;
+    if (ghost) c.alpha = 0.45;
 
     const g = new Graphics();
     if (view.current === seat && view.phase === "playing") {
@@ -167,7 +174,8 @@ export class TableScene {
     c.addChild(countText);
 
     const tags: string[] = [];
-    if (player?.autoplay) tags.push(t("botPlaying"));
+    if (ghost) tags.push(t("ghostTag"));
+    else if (player?.autoplay) tags.push(t("botPlaying"));
     else if (player && !player.connected) tags.push(t("disconnected"));
     const label = new Text({
       text: this.name(seat) + (tags.length ? `\n${tags.join(" · ")}` : ""),
@@ -176,6 +184,17 @@ export class TableScene {
     label.anchor.set(0.5, 0);
     label.position.set(0, 31);
     c.addChild(label);
+
+    if (chaos?.bomb?.holder === seat) {
+      // Mây Giông lơ lửng trên đầu người đang giữ (hình tạm, luồng thiết kế sẽ thay).
+      const cloud = new Text({
+        text: `☁ ${chaos.bomb.power}`,
+        style: { ...TEXT_STYLE, fontSize: 14, fontWeight: "800", fill: 0xffd166 },
+      });
+      cloud.anchor.set(0.5);
+      cloud.position.set(-24, -30);
+      c.addChild(cloud);
+    }
 
     const w = view.lastCardWindow;
     if (count === 1 && w?.seat === seat && w.called) {
@@ -269,7 +288,26 @@ export class TableScene {
       if (!canPlay && (myTurn || playable.size > 0)) sprite.alpha = 0.55;
       sprite.eventMode = "static";
       sprite.cursor = canPlay ? "pointer" : "default";
+      let pressTimer: ReturnType<typeof setTimeout> | null = null;
+      let longPressed = false;
+      const clearPress = () => {
+        if (pressTimer) clearTimeout(pressTimer);
+        pressTimer = null;
+      };
+      sprite.on("pointerdown", () => {
+        longPressed = false;
+        clearPress();
+        pressTimer = setTimeout(() => {
+          longPressed = true;
+          this.cb.onLongPressCard?.(card.id);
+        }, LONG_PRESS_MS);
+      });
+      sprite.on("pointerup", clearPress);
+      sprite.on("pointerupoutside", clearPress);
+      sprite.on("pointerleave", clearPress);
       sprite.on("pointertap", () => {
+        clearPress();
+        if (longPressed) return;
         if (!canPlay) return;
         if (this.selected === card.id) {
           this.selected = null;
@@ -317,6 +355,14 @@ export class TableScene {
         this.floatText(t("fxCaught"), this.seatPos.get(e.targetSeat), 0xe0457b);
       } else if (e.type === "skipped") {
         this.floatText(t("fxSkipped"), this.seatPos.get(e.seat), 0xc9c3f0);
+      } else if (e.type === "mirrored") {
+        this.floatText(t("fxMirror"), this.seatPos.get(e.targetSeat), 0x9be7ff);
+      } else if (e.type === "bomb" && e.what === "exploded") {
+        this.floatText(t("fxBomb"), this.seatPos.get(e.seat), 0xffd166);
+      } else if (e.type === "eliminated") {
+        this.floatText(t("fxEliminated"), this.seatPos.get(e.seat), 0xe0457b);
+      } else if (e.type === "dice") {
+        this.floatText(`⚄ ${e.face}`, this.seatPos.get(e.seat), 0xffffff);
       } else if (e.type === "challenged") {
         this.floatText(
           e.success ? t("fxChallengeOk") : t("fxChallengeFail"),

@@ -11,6 +11,17 @@ import { leaveRoom, send } from "../game/net";
 import { FeedbackButton } from "./Feedback";
 import { secondsLeft, useGame } from "../game/store";
 import { TableCanvas } from "./TableCanvas";
+import {
+  CardHelp,
+  ChaosPickDialog,
+  ChaosReactions,
+  ChaosResults,
+  ChaosStrip,
+  EventBurst,
+  RevealedHands,
+  chaosPickFor,
+  type ChaosPick,
+} from "./ChaosPanel";
 
 function useTick(ms: number) {
   const [, set] = useState(0);
@@ -48,6 +59,8 @@ export function Game() {
   const room = useGame((s) => s.room);
   const [menu, setMenu] = useState(false);
   const [wrapRef, { w, h }] = useElementSize<HTMLDivElement>();
+  const [chaosPick, setChaosPick] = useState<ChaosPick | null>(null);
+  const [helpCard, setHelpCard] = useState<number | null>(null);
   useTick(250);
 
   const view = snap?.view;
@@ -63,7 +76,9 @@ export function Game() {
         (l.type === "play" || l.type === "jumpIn") && l.cardId === cardId,
     );
     if (!a) return;
-    if (a.needsColor) useGame.setState({ colorPickFor: { cardId, kind: a.type } });
+    const pick = view ? chaosPickFor(view, a) : null;
+    if (pick) setChaosPick(pick);
+    else if (a.needsColor) useGame.setState({ colorPickFor: { cardId, kind: a.type } });
     else send({ t: a.type, cardId });
   };
   const pickColor = (color: CardColor) => {
@@ -81,6 +96,9 @@ export function Game() {
     (a): a is Extract<LegalAction, { type: "swapWith" }> => a.type === "swapWith",
   );
   const penalty = view?.pendingPenalty && myTurn ? view.pendingPenalty : null;
+  const chaos = view?.chaos ?? null;
+  const reacting = !!chaos && (chaos.hits.length > 0 || chaos.discards.length > 0);
+  const rain = chaos?.rain && myTurn && !penalty && !reacting ? chaos.rain : null;
   const playable = new Set(
     legal
       .filter((a) => a.type === "play" || a.type === "jumpIn")
@@ -127,12 +145,13 @@ export function Game() {
           </button>
         </div>
       )}
+      {view && chaos && <ChaosStrip view={view} name={name} />}
       <p className="log" aria-live="polite" data-testid="log">
         {log[log.length - 1] ?? ""}
       </p>
 
       <div className="table-wrap" ref={wrapRef}>
-        <TableCanvas onPlayCard={playCard} />
+        <TableCanvas onPlayCard={playCard} onLongPressCard={setHelpCard} />
 
         <div className="actions" style={{ top: m.handTop - 50 }}>
           {has("draw") && (
@@ -161,7 +180,7 @@ export function Game() {
         </div>
 
         <p className="status">
-          {view?.phase !== "playing"
+          {view?.phase !== "playing" || reacting
             ? ""
             : myTurn
               ? t("yourTurn", { s: secs })
@@ -185,7 +204,33 @@ export function Game() {
         </ul>
       </div>
 
-      {penalty && (
+      {view && chaos && (
+        <>
+          <EventBurst view={view} />
+          <RevealedHands view={view} name={name} />
+          <ChaosReactions view={view} legal={legal} name={name} secs={secs} />
+          <CardHelp view={view} cardId={helpCard} onClose={() => setHelpCard(null)} />
+          {chaosPick && (
+            <ChaosPickDialog
+              view={view}
+              pick={chaosPick}
+              name={name}
+              onClose={() => setChaosPick(null)}
+            />
+          )}
+        </>
+      )}
+
+      {rain && (
+        <div className="sheet" role="dialog" aria-label={t("rainTitle", { n: rain.count })}>
+          <h3>{t("rainTitle", { n: rain.count })}</h3>
+          <button className="btn" onClick={() => send({ t: "acceptPenalty" })}>
+            {t("rainBreak", { n: rain.count })}
+          </button>
+        </div>
+      )}
+
+      {penalty && !reacting && (
         <div className="sheet" role="dialog" aria-label={t("penaltyTitle")}>
           <h3>
             {penalty.kind === "doimau4" && view?.lastPlayedBy !== null
@@ -291,25 +336,31 @@ function RoundOver() {
               ? t("wonRound", { name: name(winner) })
               : t("roundEnded")}
         </h2>
-        {view && <p className="muted">{t("points", { n: view.roundPoints })}</p>}
-        <table>
-          <thead>
-            <tr>
-              <th>{t("player")}</th>
-              <th>{t("cardsLeft")}</th>
-              <th>{t("total")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {order.map((seat) => (
-              <tr key={seat}>
-                <td>{lobby.players[seat]?.name}</td>
-                <td>{view?.players[seat]?.handCount || "—"}</td>
-                <td>{lobby.scores[seat] ?? 0}</td>
+        {view?.chaos ? (
+          <ChaosResults view={view} name={name} />
+        ) : (
+          view && <p className="muted">{t("points", { n: view.roundPoints })}</p>
+        )}
+        {!view?.chaos && (
+          <table>
+            <thead>
+              <tr>
+                <th>{t("player")}</th>
+                <th>{t("cardsLeft")}</th>
+                <th>{t("total")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {order.map((seat) => (
+                <tr key={seat}>
+                  <td>{lobby.players[seat]?.name}</td>
+                  <td>{view?.players[seat]?.handCount || "—"}</td>
+                  <td>{lobby.scores[seat] ?? 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         <p className="muted">
           {lobby.rules.targetScore === 0
             ? t("oneRound")
