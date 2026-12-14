@@ -83,9 +83,13 @@ test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => 
   // Theo dõi đúng lá vừa đánh: số lá trên tay có thể đổi vì phạt hay hết giờ ngay sau đó.
   const cardId = await playable.first().getAttribute("data-card-id");
   await playable.first().dispatchEvent("click");
+  // Lá Đổi màu mở hộp chọn màu sau một nhịp vẽ: đợi hộp hiện thay vì kiểm tra ngay.
   const picker = page.getByRole("dialog", { name: "Chọn màu" });
-  if (await picker.count()) await picker.getByRole("button").first().click();
-  await expect(page.locator(`[data-testid="hand-card"][data-card-id="${cardId}"]`)).toHaveCount(0);
+  const card = page.locator(`[data-testid="hand-card"][data-card-id="${cardId}"]`);
+  await expect(async () => {
+    if (await picker.count()) await picker.getByRole("button").first().click();
+    await expect(card).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
 });
 
 test("mất mạng vẫn chơi với máy ngay trên máy", async ({ page, context }) => {

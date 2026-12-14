@@ -180,6 +180,10 @@ const vi = {
   done: "Chơi thôi",
   skip: "Bỏ qua",
   // Chế độ Hỗn loạn
+  effects: "Hiệu ứng",
+  effectsAuto: "Tự động",
+  effectsFull: "Đầy đủ",
+  effectsLight: "Nhẹ (máy yếu)",
   chaosMode: "Hỗn loạn",
   playChaos: "Chơi Hỗn loạn với máy",
   chaosModeHint: "1 ván, 8 lá mới, thanh Bão nổ biến cố bất ngờ. Từ 30 lá là bị loại.",
@@ -408,6 +412,10 @@ const en: Record<MessageKey, string> = {
   done: "Let's play",
   skip: "Skip",
   // Chế độ Hỗn loạn
+  effects: "Effects",
+  effectsAuto: "Auto",
+  effectsFull: "Full",
+  effectsLight: "Light (slow phones)",
   chaosMode: "Chaos",
   playChaos: "Play Chaos with bots",
   chaosModeHint:

@@ -28,7 +28,10 @@ test("lần đầu vào bàn: hiện hướng dẫn 5 bước, xem xong không h
 test("đổi sang tiếng Anh trong Cài đặt, giữ khi tải lại trang", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Cài đặt" }).click();
-  await page.getByRole("dialog", { name: "Cài đặt" }).getByRole("combobox").selectOption("en");
+  await page
+    .getByRole("dialog", { name: "Cài đặt" })
+    .getByRole("combobox", { name: "Ngôn ngữ" })
+    .selectOption("en");
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("button", { name: "Create room" })).toBeVisible();
   await page.reload();
