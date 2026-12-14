@@ -123,13 +123,15 @@ function attach(room: RoomLike) {
   );
   room.onMessage("players", () => {});
   room.onMessage("pong", () => {});
-  room.onDrop(() => useGame.setState({ reconnecting: true }));
+  room.onDrop(() => {
+    if (!unloading) useGame.setState({ reconnecting: true });
+  });
   room.onReconnect(() => {
     useGame.setState({ reconnecting: false });
     room.send("sync", {});
   });
   room.onLeave(() => {
-    if (useGame.getState().room !== room) return;
+    if (unloading || useGame.getState().room !== room) return;
     sessionStorage.removeItem(SESSION_KEY);
     useGame.setState({ room: null, status: "home", lobby: null, snap: null, reconnecting: false });
     history.replaceState(null, "", appPath());
@@ -208,13 +210,15 @@ export function playOffline(name: string) {
 
 let resuming: Promise<boolean> | null = null;
 
-// Rời trang (tải lại, đóng tab): chủ động đóng kết nối không đồng ý rời, để server giữ ghế và
-// cho vào lại ngay, thay vì chờ phát hiện kết nối chết.
+/**
+ * Đang rời trang (tải lại, đóng tab). Firefox đóng WebSocket và chạy onclose ngay lúc rời trang;
+ * thư viện Colyseus coi đó là rớt mạng, thử nối lại, thất bại rồi báo "đã rời phòng". Nếu lúc đó
+ * xoá phiên đã lưu thì sau khi tải lại không vào lại được ghế cũ: đây là lỗi Firefox của luồng 4.
+ */
+let unloading = false;
 if (typeof window !== "undefined") {
-  window.addEventListener("pagehide", () => {
-    const room = useGame.getState().room;
-    if (room && !room.local) void room.leave(false);
-  });
+  window.addEventListener("pagehide", () => (unloading = true));
+  window.addEventListener("pageshow", () => (unloading = false));
 }
 
 /**
@@ -228,7 +232,7 @@ export function resumeSavedSession(): Promise<boolean> {
     if (!raw) return false;
     const { token } = JSON.parse(raw) as { token: string };
     useGame.setState({ status: "connecting" });
-    // Firefox đôi khi chưa báo cho server là kết nối cũ đã đứt: thử lại tới khoảng 14 giây.
+    // Server có thể chưa kịp ghi nhận kết nối cũ đã đứt: thử lại tới khoảng 14 giây.
     for (let attempt = 0; attempt < 8; attempt++) {
       try {
         attach(await getClient().reconnect(token));
