@@ -49,13 +49,19 @@ trong `sw.js` để xoá bộ nhớ cũ.
 
 **Bắt lỗi và số liệu.** Không có khoá thì tắt hẳn, thư viện không được tải.
 
-| Ở đâu                                                           | Biến                | Lấy từ                                                                                   |
-| --------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------- |
-| GitHub → Settings → Secrets and variables → Actions → Variables | `SENTRY_DSN_CLIENT` | Sentry → dự án Browser JavaScript → Client Keys (DSN)                                    |
-| như trên                                                        | `POSTHOG_KEY`       | PostHog → Project settings → Project API key (`phc_...`)                                 |
-| như trên                                                        | `POSTHOG_HOST`      | Tuỳ chọn, mặc định `https://eu.i.posthog.com`; dự án ở Mỹ thì `https://us.i.posthog.com` |
-| như trên                                                        | `FEEDBACK_URL`      | Tuỳ chọn: link biểu mẫu góp ý (Google Forms), dùng khi không bật PostHog                 |
-| Render → bai-cau-vong-staging → Environment                     | `SENTRY_DSN`        | Sentry → dự án Node.js → DSN                                                             |
+| Ở đâu                                                           | Biến                | Lấy từ                                                                     |
+| --------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------- |
+| GitHub → Settings → Secrets and variables → Actions → Variables | `SENTRY_DSN_CLIENT` | Sentry → dự án Browser JavaScript → Client Keys (DSN)                      |
+| như trên                                                        | `POSTHOG_KEY`       | PostHog → Project settings → Project API key (`phc_...`)                   |
+| như trên                                                        | `FEEDBACK_URL`      | Tuỳ chọn: link biểu mẫu góp ý (Google Forms), dùng khi không bật PostHog   |
+| Render → bai-cau-vong-staging → Environment                     | `SENTRY_DSN`        | Sentry → dự án Node.js → DSN                                               |
+| như trên                                                        | `POSTHOG_HOST`      | Tuỳ chọn (server chuyển tiếp tới đây), mặc định `https://eu.i.posthog.com` |
+
+DSN Sentry trình duyệt và khoá PostHog đã đặt sẵn làm mặc định trong `deploy-client.yml` (chúng
+công khai, nằm trong file JS); biến repo chỉ để ghi đè. Trình duyệt gửi báo lỗi và số liệu qua
+server game (`/t/s`, `/t/p/...`, file `packages/server/src/relay.ts`) vì trình chặn quảng cáo chặn
+thẳng `*.sentry.io` và `*.posthog.com`. Sentry org `bai-cau-vong` (EU), dự án `javascript` và `node`;
+PostHog EU, dự án 398790.
 
 Đặt biến xong, chạy lại workflow "Triển khai client staging" (Actions → Run workflow).
 

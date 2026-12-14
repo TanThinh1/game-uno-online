@@ -10,18 +10,13 @@ import { track } from "./telemetry";
 import { t } from "./i18n";
 import { cuesForEvents } from "./sounds";
 import { appPath } from "./paths";
+import { serverHttpUrl, serverUrl } from "./serverUrl";
+
+export { serverUrl };
 import { toast, useGame, type RoomLike } from "./store";
 
 const SESSION_KEY = "bcv:phien";
 const NAME_KEY = "bcv:ten";
-
-/** Địa chỉ server: biến môi trường khi triển khai, mặc định cùng máy cổng 2567. */
-export function serverUrl(): string {
-  const fromEnv = import.meta.env.VITE_SERVER_URL as string | undefined;
-  if (fromEnv) return fromEnv;
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  return `${proto}://${location.hostname}:2567`;
-}
 
 /**
  * Gọi /__healthcheck để đánh thức server. Bản staging chạy gói miễn phí, server ngủ khi không
@@ -32,7 +27,7 @@ let serverState: ServerState = "checking";
 export const getServerState = () => serverState;
 
 export async function wakeServer(timeoutMs = 300_000): Promise<boolean> {
-  const url = `${serverUrl().replace(/^ws/, "http").replace(/\/$/, "")}/__healthcheck`;
+  const url = `${serverHttpUrl()}/__healthcheck`;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
