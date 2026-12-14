@@ -3,7 +3,7 @@
  * - Tệp trong assets/ (tên có mã băm, không đổi nội dung): lấy từ bộ nhớ trước.
  * - Tệp khác cùng nguồn: trả bản đã lưu ngay, cập nhật ngầm.
  * Không đụng tới máy chủ game (WebSocket) và dịch vụ bên ngoài. */
-const CACHE = "bcv-v1";
+const CACHE = "bcv-v2";
 const SCOPE = self.registration.scope;
 const SHELL = [
   "",
@@ -14,16 +14,14 @@ const SHELL = [
   "icon-512.png",
 ];
 
-/** Lưu khung trang và các tệp JS/CSS mà index.html nạp ngay (lần đầu mở, chúng tải trước
- * khi service worker kịp chạy nên phải lưu chủ động). */
+/* Mọi tệp trong assets/ (vite.config.ts điền danh sách lúc build; chạy dev thì rỗng). */
+const ASSETS = self.__PRECACHE__;
+
+/** Lưu khung trang và toàn bộ JS/CSS, kể cả phần chỉ tải khi vào bàn. */
 async function precache() {
   const cache = await caches.open(CACHE);
   await cache.addAll(SHELL.map((p) => new URL(p, SCOPE).href));
-  const html = await (await cache.match(new URL("index.html", SCOPE).href)).text();
-  const assets = [...html.matchAll(/(?:src|href)="([^"]*assets\/[^"]+)"/g)].map(
-    (m) => new URL(m[1], SCOPE).href,
-  );
-  await cache.addAll(assets);
+  await cache.addAll((ASSETS || []).map((p) => new URL(p, SCOPE).href));
 }
 
 self.addEventListener("install", (event) => {

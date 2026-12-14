@@ -217,6 +217,8 @@ let resuming: Promise<boolean> | null = null;
  */
 let unloading = false;
 if (typeof window !== "undefined") {
+  // Firefox đóng WebSocket ngay từ lúc bắt đầu rời trang, trước cả pagehide.
+  window.addEventListener("beforeunload", () => (unloading = true));
   window.addEventListener("pagehide", () => (unloading = true));
   window.addEventListener("pageshow", () => (unloading = false));
 }
@@ -230,6 +232,7 @@ export function resumeSavedSession(): Promise<boolean> {
   resuming ??= (async () => {
     const raw = sessionStorage.getItem(SESSION_KEY);
     if (!raw) return false;
+    console.info("[bcv] vào lại bàn cũ sau khi tải lại trang");
     const { token } = JSON.parse(raw) as { token: string };
     useGame.setState({ status: "connecting" });
     // Server có thể chưa kịp ghi nhận kết nối cũ đã đứt: thử lại tới khoảng 14 giây.
@@ -237,7 +240,8 @@ export function resumeSavedSession(): Promise<boolean> {
       try {
         attach(await getClient().reconnect(token));
         return true;
-      } catch {
+      } catch (e) {
+        console.info(`[bcv] vào lại lần ${attempt + 1} lỗi:`, e instanceof Error ? e.message : e);
         await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
       }
     }
