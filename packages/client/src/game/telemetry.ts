@@ -1,14 +1,20 @@
 /**
  * Bắt lỗi (Sentry) và số liệu (PostHog). Cả hai chỉ bật khi lúc build có khoá:
- *   VITE_SENTRY_DSN, VITE_POSTHOG_KEY (tuỳ chọn VITE_POSTHOG_HOST, mặc định máy chủ EU).
+ *   VITE_SENTRY_DSN, VITE_POSTHOG_KEY (dự án PostHog ở máy chủ EU).
  * Không có khoá thì mọi hàm ở đây không làm gì, thư viện cũng không được tải.
  */
 import type { PostHog } from "posthog-js";
+import { serverHttpUrl } from "./serverUrl";
 
 const env = import.meta.env;
 const SENTRY_DSN = env.VITE_SENTRY_DSN as string | undefined;
 const POSTHOG_KEY = env.VITE_POSTHOG_KEY as string | undefined;
-const POSTHOG_HOST = (env.VITE_POSTHOG_HOST as string | undefined) || "https://eu.i.posthog.com";
+const POSTHOG_UI = (env.VITE_POSTHOG_UI_HOST as string | undefined) || "https://eu.posthog.com";
+/**
+ * Gửi qua server game (server/src/relay.ts) vì trình chặn quảng cáo chặn thẳng *.sentry.io và
+ * *.posthog.com. Đặt VITE_TELEMETRY_DIRECT=1 để gửi thẳng.
+ */
+const DIRECT = env.VITE_TELEMETRY_DIRECT === "1";
 const RELEASE = (env.VITE_RELEASE as string | undefined) || "dev";
 
 type Props = Record<string, string | number | boolean>;
@@ -25,6 +31,7 @@ export function initTelemetry() {
     void import("@sentry/browser").then((Sentry) => {
       Sentry.init({
         dsn: SENTRY_DSN,
+        ...(DIRECT ? {} : { tunnel: `${serverHttpUrl()}/t/s` }),
         release: RELEASE,
         environment: env.MODE,
         // Chỉ bắt lỗi, không đo hiệu năng, không ghi màn hình.
@@ -41,7 +48,10 @@ export function initTelemetry() {
   if (POSTHOG_KEY) {
     void import("posthog-js").then(({ default: ph }) => {
       ph.init(POSTHOG_KEY, {
-        api_host: POSTHOG_HOST,
+        api_host: DIRECT
+          ? (env.VITE_POSTHOG_HOST as string | undefined) || "https://eu.i.posthog.com"
+          : `${serverHttpUrl()}/t/p`,
+        ui_host: POSTHOG_UI,
         // Chỉ các sự kiện game tự gửi và lượt xem trang; không ghi thao tác, không ghi màn hình.
         autocapture: false,
         capture_pageview: true,

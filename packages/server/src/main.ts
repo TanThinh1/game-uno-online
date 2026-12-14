@@ -4,6 +4,7 @@ import { WebSocketTransport } from "@colyseus/ws-transport";
 import { ROOM_NAME } from "@gamebai/shared-types";
 import { BanChoiRoom } from "./BanChoiRoom.js";
 import { initMonitoring } from "./monitoring.js";
+import { installRelay } from "./relay.js";
 
 await initMonitoring();
 
@@ -18,6 +19,8 @@ const gameServer = new Server({
 gameServer.define(ROOM_NAME, BanChoiRoom);
 
 await gameServer.listen(port);
+// Báo lỗi và số liệu của trình duyệt đi qua server, để trình chặn quảng cáo không chặn.
+installRelay(httpServer);
 console.log(
   `Server chạy tại ws://localhost:${port} (kiểm tra: http://localhost:${port}/__healthcheck)`,
 );
