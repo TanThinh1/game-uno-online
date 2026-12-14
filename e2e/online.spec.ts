@@ -89,6 +89,8 @@ test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => 
 });
 
 test("mất mạng vẫn chơi với máy ngay trên máy", async ({ page, context }) => {
+  // CI không có GPU và chạy song song: khởi tạo bàn có thể mất tới 20 giây như các test khác.
+  test.setTimeout(60_000);
   const w = watch(page);
   await page.goto("/");
   await page.getByLabel("Tên của bạn").fill("Hà");
