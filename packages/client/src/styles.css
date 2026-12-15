@@ -268,6 +268,11 @@ select {
   font-size: 0.9rem;
   text-align: center;
 }
+.banner .btn {
+  background: #1b1640;
+  color: #fff;
+  border-color: #1b1640;
+}
 .log {
   margin: 0;
   min-height: 20px;
@@ -300,7 +305,6 @@ select {
 }
 .status {
   position: absolute;
-  bottom: 6px;
   left: 0;
   right: 0;
   margin: 0;
@@ -308,6 +312,125 @@ select {
   font-weight: 600;
   font-size: 0.95rem;
   pointer-events: none;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 10px rgba(0, 0, 0, 0.7);
+}
+.status.mine {
+  color: var(--vang);
+  font-weight: 800;
+}
+/* Thanh giờ ngay trên tay bài, đổi xanh -> vàng -> đỏ. */
+.turn-timer {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  pointer-events: none;
+}
+.turn-timer b {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  transition:
+    width 0.25s linear,
+    background 0.3s;
+}
+/* "LƯỢT CỦA BẠN!" nổ sáng rồi mờ dần. */
+.turn-flash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 120px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 5;
+  animation: turnFlash 1.4s ease-out forwards;
+}
+.turn-flash img {
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.turn-flash strong {
+  position: relative;
+  font-size: clamp(28px, 8vw, 52px);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  transform: rotate(-3deg);
+  text-shadow:
+    0 0 18px rgba(255, 213, 107, 0.9),
+    0 3px 0 #b3600b,
+    0 6px 14px rgba(0, 0, 0, 0.6);
+}
+@keyframes turnFlash {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  30% {
+    transform: scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-flash {
+    animation-duration: 1.2s;
+    animation-timing-function: steps(1, end);
+  }
+}
+/* Hướng dẫn tại chỗ cho người mới (ván đầu). */
+.coach {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100% - 24px));
+  background: #fffaf0;
+  color: #24184f;
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  z-index: 6;
+}
+.coach p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  flex: 1;
+}
+.coach .btn {
+  color: #fff;
+  flex: none;
+}
+.coach::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 14px;
+  height: 14px;
+  background: #fffaf0;
+  transform: translateX(-50%) rotate(45deg);
 }
 .sheet {
   position: fixed;
@@ -467,6 +590,7 @@ select {
   border-color: transparent;
 }
 .chaos-strip {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -511,6 +635,28 @@ select {
 }
 .chip.effect {
   border-color: #9be7ff;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chip.effect.open {
+  background: #9be7ff;
+  color: #120c2c;
+}
+.chip-help {
+  position: absolute;
+  top: 100%;
+  left: 10px;
+  right: 10px;
+  z-index: 6;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(18, 12, 44, 0.92);
+  border: 1px solid #9be7ff;
+  font-size: 13px;
+  line-height: 1.35;
 }
 .event-burst {
   position: fixed;
@@ -541,6 +687,10 @@ select {
     transform: scale(1);
     opacity: 1;
   }
+}
+.card-help small {
+  opacity: 0.75;
+  font-size: 12px;
 }
 .card-help {
   position: fixed;

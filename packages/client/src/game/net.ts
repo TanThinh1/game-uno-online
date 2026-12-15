@@ -1,3 +1,4 @@
+import { useSettings } from "./settings";
 import { Client } from "@colyseus/sdk";
 import type { GameEvent } from "@gamebai/core";
 import type { LobbyInfo, SeatSnapshot } from "@gamebai/server/protocol";
@@ -198,6 +199,8 @@ export async function playWithBots(name: string, chaos = false) {
 /** Hỗn loạn chơi với 5 máy cho bàn đông, vui; chế độ thường 3 máy. */
 function startWithBots(chaos: boolean) {
   if (chaos) send({ t: "setRules", rules: { chaos: true } });
+  // Người mới (chưa xong hướng dẫn): ván đầu không tính giờ, hướng dẫn hiện ngay trên bàn.
+  if (!useSettings.getState().tutorialDone) send({ t: "setPractice", on: true });
   send({ t: "setBots", count: chaos ? 5 : 3, level: "thuong" });
   send({ t: "start" });
 }

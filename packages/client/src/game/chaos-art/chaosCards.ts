@@ -445,27 +445,15 @@ function drawArtFace(
   const dark = col === null ? NIGHT_INK : shade(col, -0.65);
   const g = new Graphics();
   c.addChild(g);
-  if (col !== null) {
-    // Quầng màu: viền ngoài đậm, hai lớp mờ dần vào trong.
-    const lw = Math.max(2, w * 0.045);
-    g.roundRect(lw * 1.6, lw * 1.6, w - lw * 3.2, h - lw * 3.2, r * 0.8).stroke({
-      width: lw * 1.6,
-      color: col,
-      alpha: 0.22,
-    });
-    g.roundRect(lw * 0.9, lw * 0.9, w - lw * 1.8, h - lw * 1.8, r * 0.85).stroke({
-      width: lw * 0.8,
-      color: shade(col, 0.25),
-      alpha: 0.45,
-    });
-    g.roundRect(lw / 2, lw / 2, w - lw, h - lw, r).stroke({ width: lw, color: col });
-  } else {
-    g.roundRect(1, 1, w - 2, h - 2, r).stroke({
-      width: Math.max(2, w * 0.03),
-      color: GOLD,
-      alpha: 0.9,
-    });
-  }
+  // Khung màu dày (phỏng vấn trực quan, câu 5): nhìn lướt cũng biết màu lá.
+  const lw = Math.max(3, w * 0.075);
+  const frame = col ?? GOLD;
+  g.roundRect(lw / 2, lw / 2, w - lw, h - lw, r).stroke({ width: lw, color: frame });
+  g.roundRect(lw, lw, w - lw * 2, h - lw * 2, Math.max(1, r - lw * 0.6)).stroke({
+    width: Math.max(1, w * 0.012),
+    color: col === null ? GOLD_LIGHT : shade(col, 0.45),
+    alpha: 0.9,
+  });
 
   const glyph = isNew ? null : oldGlyph(face);
   if (face.type === "number" && glyph) {
@@ -483,11 +471,82 @@ function drawArtFace(
       },
     });
     big.anchor.set(0.5);
-    big.position.set(w / 2, h / 2);
+    big.position.set(w / 2, h / 2 + h * 0.04);
     c.addChild(big);
   }
-  drawCorners(c, face, w, h, isNew, glyph, dark, true);
+  drawBadge(c, face, w, h, glyph, col, dark, false);
+  drawBadge(c, face, w, h, glyph, col, dark, true);
   if (isNew) addSheen(c, w, h, r, seedOf(face, "") % SHEEN_PERIOD_MS);
+}
+
+/**
+ * Ô góc tròn to (câu 5): nền màu lá, viền trắng, chỉ số ở trên, ký hiệu màu ở dưới.
+ * Góc trái trên là ô chính (lá trên tay xếp chồng vẫn thấy), góc phải dưới nhỏ hơn, xoay ngược.
+ */
+function drawBadge(
+  c: Container,
+  face: ChaosCardFace,
+  w: number,
+  h: number,
+  glyph: string | null,
+  col: number | null,
+  dark: number,
+  flip: boolean,
+) {
+  const R = w * (flip ? 0.14 : 0.2);
+  const b = new Container();
+  const g = new Graphics();
+  if (col === null) {
+    RAINBOW.forEach((rc, i) => {
+      const a0 = -Math.PI / 2 + (i * Math.PI) / 2;
+      g.moveTo(0, 0)
+        .arc(0, 0, R, a0, a0 + Math.PI / 2)
+        .closePath()
+        .fill(rc);
+    });
+    g.circle(0, 0, R * 0.72).fill({ color: NIGHT_INK, alpha: 0.85 });
+  } else {
+    g.circle(0, 0, R).fill(col);
+  }
+  g.circle(0, 0, R).stroke({ width: Math.max(1.5, w * 0.022), color: WHITE });
+  b.addChild(g);
+  if (glyph) {
+    const t = new Text({
+      text: glyph,
+      style: {
+        fontFamily: FONT,
+        fontWeight: "900",
+        fontSize: Math.round(R * (glyph.length > 1 ? 0.78 : 1.0)),
+        fill: WHITE,
+        stroke: { color: dark, width: Math.max(2, w * 0.02), join: "round" },
+      },
+    });
+    t.anchor.set(0.5);
+    t.position.set(0, -R * (col === null ? 0.05 : 0.2));
+    b.addChild(t);
+  } else {
+    const icon = new Graphics();
+    drawCardIcon(
+      icon,
+      (face as { kind: string }).kind as ChaosCardKind,
+      R * (col === null ? 0.5 : 0.55),
+    );
+    icon.position.set(0, col === null ? 0 : -R * 0.15);
+    b.addChild(icon);
+  }
+  if (col !== null && face.type !== "wild") {
+    const mark = new Graphics();
+    symbolShape(mark, COLOR_META[face.color].symbol, 0, R * 0.52, R * 0.2);
+    mark.fill(WHITE).stroke({ width: Math.max(1, w * 0.01), color: dark });
+    b.addChild(mark);
+  }
+  const m = w * 0.07 + R;
+  b.position.set(m, m);
+  if (flip) {
+    b.rotation = Math.PI;
+    b.position.set(w - m, h - m);
+  }
+  c.addChild(b);
 }
 
 function drawFace(body: Container, face: ChaosCardFace | null, w: number, h: number, r: number) {

@@ -1,9 +1,16 @@
-import { Container, Graphics, Text, type Application, type TextStyleOptions } from "pixi.js";
+import {
+  Container,
+  Graphics,
+  Sprite,
+  Text,
+  type Application,
+  type TextStyleOptions,
+} from "pixi.js";
 import type { GameEvent, LegalAction } from "@gamebai/core";
 import type { LobbyInfo, SeatSnapshot } from "@gamebai/server/protocol";
 import { COLOR_META } from "@gamebai/shared-types";
 import { colorName as colorLabel, lastCardCall, t } from "./i18n";
-import { createCardSprite } from "./cardSprite";
+import type { createCardSprite } from "./cardSprite";
 import {
   FpsWatch,
   bombShake,
@@ -16,6 +23,7 @@ import {
 import { chaosEventHelp, chaosEventName } from "./i18n";
 import { hexToNumber } from "./cards";
 import { tableMetrics, type TableMetrics } from "./layout";
+import { getFx, loadFx } from "./fx";
 
 export interface SceneCallbacks {
   /** Người chơi chạm lần hai vào lá đang chọn: muốn đánh lá này. */
@@ -47,6 +55,8 @@ const TEXT_STYLE: TextStyleOptions = {
   fontFamily: "system-ui, sans-serif",
   fill: 0xf5f3ff,
   fontSize: 13,
+  // Quầng tối để chữ đọc rõ trên nền tranh sáng (mây, cầu vồng).
+  dropShadow: { color: 0x0b0820, alpha: 0.95, blur: 4, distance: 0, angle: 0 },
 };
 
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
@@ -59,6 +69,12 @@ export class TableScene {
   private readonly table = new Container();
   private readonly fx = new Container();
   private readonly timerRing = new Graphics();
+  /** Sao chổi chỉ về người đang có lượt (bay từ người vừa đánh tới người kế). */
+  private readonly pointer = new Container();
+  private comet: Sprite | null = null;
+  private cometTurn = "";
+  private cometAge = 0;
+
   private snap: SeatSnapshot | null = null;
   private lobby: LobbyInfo | null = null;
   private skew = 0;
@@ -75,30 +91,38 @@ export class TableScene {
     private readonly cb: SceneCallbacks,
   ) {
     this.m = tableMetrics(app.screen.width, app.screen.height);
-    app.stage.addChild(this.table, this.timerRing, this.fx);
+    app.stage.addChild(this.table, this.pointer, this.timerRing, this.fx);
+    void loadFx().then(() => {
+      if (!this.destroyed) this.render();
+    });
     app.ticker.add(this.onTick);
     app.renderer.on("resize", this.onResize);
   }
 
+  private destroyed = false;
   private readonly fps = new FpsWatch();
   private artRequested = false;
+  private bigUntil = 0;
   private readonly onTick = (t: { deltaMS: number }) => {
     if (this.snap?.view.chaos) this.fps.sample(t.deltaMS);
     this.tick(t.deltaMS);
   };
 
-  /** Ván Hỗn loạn dùng bộ lá "đêm huyền ảo" của luồng thiết kế cho mọi lá và mặt sau. */
+  /**
+   * Mọi ván đều dùng bộ lá tranh vẽ kỳ ảo (người dùng duyệt 15/12: bàn thường cùng kiểu với Hỗn loạn).
+   * Tranh chưa tải xong thì lá hiện bằng hình vẽ code rồi tự đổi.
+   */
   private cardSprite(card: Parameters<typeof createCardSprite>[0], w: number, h: number) {
-    return this.snap?.view.chaos ? createChaosCardSprite(card, w, h) : createCardSprite(card, w, h);
+    return createChaosCardSprite(card, w, h);
   }
   private readonly onResize = () => this.render();
 
   setState(snap: SeatSnapshot | null, lobby: LobbyInfo | null, skew: number) {
     if (snap?.view.seat !== this.snap?.view.seat) this.selected = null;
     this.snap = snap;
-    if (snap?.view.chaos && !this.artRequested) {
+    if (snap && !this.artRequested) {
       this.artRequested = true;
-      void loadChaosArt().catch((e: unknown) => console.warn("Không tải được tranh Hỗn loạn", e));
+      void loadChaosArt().catch((e: unknown) => console.warn("Không tải được tranh lá bài", e));
     }
     this.lobby = lobby;
     this.skew = skew;
@@ -118,15 +142,17 @@ export class TableScene {
   }
 
   private render() {
-    this.m = tableMetrics(this.app.screen.width, this.app.screen.height);
+    this.m = tableMetrics(
+      this.app.screen.width,
+      this.app.screen.height,
+      this.snap?.view.hand.length ?? 0,
+    );
     for (const child of this.table.removeChildren()) child.destroy({ children: true });
     this.seatPos.clear();
     this.handPos.clear();
     const { width: W, height: H } = this.m;
 
-    const bg = new Graphics().rect(0, 0, W, H).fill(BG);
-    bg.ellipse(W / 2, this.m.centerY, W * 0.48, this.m.cardH * 1.25).fill(FELT);
-    this.table.addChild(bg);
+    this.renderBackground(W, H);
     if (!this.snap) return;
 
     this.renderOpponents();
@@ -139,14 +165,41 @@ export class TableScene {
   }
 
   /** Đối thủ xếp theo vòng cung phía trên, theo thứ tự ghế sau mình. */
+  /**
+   * Nền tranh vẽ (bầu trời đêm cầu vồng, sân khấu mây viền vàng): phủ kín màn, dời cho tâm sân khấu
+   * trùng đống bài giữa bàn. Chưa tải xong thì vẽ nền màu như cũ.
+   */
+  private renderBackground(W: number, H: number) {
+    const tex = getFx(W / H < 1 ? "ban-doc" : "ban-ngang");
+    if (!tex) {
+      const bg = new Graphics().rect(0, 0, W, H).fill(BG);
+      bg.ellipse(W / 2, this.m.centerY, W * 0.48, this.m.cardH * 1.25).fill(FELT);
+      this.table.addChild(bg);
+      return;
+    }
+    // Tâm sân khấu trong tranh, theo tỉ lệ chiều cao tranh.
+    const stage = W / H < 1 ? 0.53 : 0.52;
+    const s = Math.max(W / tex.width, H / tex.height) * 1.04;
+    const iw = tex.width * s;
+    const ih = tex.height * s;
+    const sp = new Sprite(tex);
+    sp.width = iw;
+    sp.height = ih;
+    sp.x = (W - iw) / 2;
+    sp.y = Math.min(0, Math.max(H - ih, this.m.centerY - stage * ih));
+    this.table.addChild(sp);
+    // Phủ tối nhẹ để lá bài và chữ nổi trên nền.
+    this.table.addChild(new Graphics().rect(0, 0, W, H).fill({ color: 0x0b0820, alpha: 0.22 }));
+  }
+
   private renderOpponents() {
     const view = this.snap!.view;
     const n = view.players.length;
     const others = Array.from({ length: n - 1 }, (_, i) => (view.seat + 1 + i) % n);
-    const { width: W, cardH, centerY } = this.m;
-    const bottom = centerY - cardH / 2 - 56;
-    const top = 58;
-    const rx = W / 2 - 46;
+    const { width: W, cardH, centerY, ui } = this.m;
+    const bottom = centerY - cardH / 2 - 56 * ui;
+    const top = 58 + 20 * (ui - 1);
+    const rx = W / 2 - 46 * ui;
     const ry = Math.max(30, bottom - top);
     const spread = others.length > 1 ? 0.3 : 0;
     others.forEach((seat, i) => {
@@ -166,35 +219,55 @@ export class TableScene {
     const count = view.players[seat]?.handCount ?? 0;
     const c = new Container();
     c.position.set(x, y);
+    c.scale.set(this.m.ui);
     if (player && !player.connected && !player.bot) c.alpha = 0.5;
     const chaos = view.chaos;
     const ghost = chaos?.eliminated.includes(seat) ?? false;
     if (ghost) c.alpha = 0.45;
 
-    const g = new Graphics();
-    if (view.current === seat && view.phase === "playing") {
-      g.circle(0, 0, 33).fill({ color: 0xffd166, alpha: 0.18 });
+    const playing = view.phase === "playing";
+    const active = playing && view.current === seat;
+    // Tới lượt mình: người khác mờ đi để mắt dồn vào tay bài. Người đang đánh to hơn, có hào quang.
+    if (playing && view.current === view.seat && !ghost) c.alpha = Math.min(c.alpha, 0.5);
+    const R = active ? 35 : 26;
+    if (active) {
+      const halo = getFx("hao-quang");
+      if (halo) {
+        const s = new Sprite(halo);
+        s.anchor.set(0.5);
+        s.width = s.height = R * 3.4;
+        c.addChild(s);
+      } else {
+        c.addChild(new Graphics().circle(0, 0, R + 8).fill({ color: 0xffd166, alpha: 0.25 }));
+      }
     }
-    g.circle(0, 0, 26)
+    const g = new Graphics();
+    g.circle(0, 0, R)
       .fill(player?.bot ? 0x3d3470 : 0x4b3fa3)
-      .stroke({ width: 2, color: 0xffffff });
+      .stroke({ width: active ? 3 : 2, color: active ? 0xffd166 : 0xffffff });
     c.addChild(g);
 
     const initial = new Text({
       text: (this.name(seat).replace(/^(Máy|Bot)\s+/, "")[0] ?? "?").toUpperCase(),
-      style: { ...TEXT_STYLE, fontSize: 20, fontWeight: "700" },
+      style: { ...TEXT_STYLE, fontSize: active ? 26 : 20, fontWeight: "700" },
     });
     initial.anchor.set(0.5);
     c.addChild(initial);
 
-    const badge = new Graphics().circle(22, -20, 12).fill(count === 1 ? 0xe0457b : 0x111111);
+    // Người đang đánh có vòng giờ bán kính 41: đẩy số lá ra ngoài vòng để không bị che.
+    const bx = active ? 40 : R * 0.85;
+    const by = active ? -38 : -R * 0.77;
+    const badge = new Graphics()
+      .circle(bx, by, 12)
+      .fill(count === 1 ? 0xb3184f : 0x111111)
+      .stroke({ width: 1.5, color: 0xffffff, alpha: 0.8 });
     c.addChild(badge);
     const countText = new Text({
       text: String(count),
       style: { ...TEXT_STYLE, fontSize: 12, fontWeight: "700" },
     });
     countText.anchor.set(0.5);
-    countText.position.set(22, -20);
+    countText.position.set(bx, by);
     c.addChild(countText);
 
     const tags: string[] = [];
@@ -203,10 +276,17 @@ export class TableScene {
     else if (player && !player.connected) tags.push(t("disconnected"));
     const label = new Text({
       text: this.name(seat) + (tags.length ? `\n${tags.join(" · ")}` : ""),
-      style: { ...TEXT_STYLE, fontSize: 12, align: "center" },
+      style: {
+        ...TEXT_STYLE,
+        fontSize: active ? 14 : 12,
+        fontWeight: active ? "800" : "400",
+        fill: active ? 0xffd166 : 0xf5f3ff,
+        align: "center",
+        dropShadow: { color: 0x000000, alpha: 0.8, blur: 3, distance: 0 },
+      },
     });
     label.anchor.set(0.5, 0);
-    label.position.set(0, 31);
+    label.position.set(0, R + 5);
     c.addChild(label);
 
     if (chaos?.bomb?.holder === seat) {
@@ -244,10 +324,10 @@ export class TableScene {
     }
     const pileLabel = new Text({
       text: t("drawPile", { n: view.drawPileCount }),
-      style: { ...TEXT_STYLE, fontSize: 11, fill: 0xc9c3f0 },
+      style: { ...TEXT_STYLE, fontSize: Math.round(12 * this.m.ui), fill: 0xe8e4ff },
     });
     pileLabel.anchor.set(0.5, 0);
-    pileLabel.position.set(this.pilePos.x, centerY + cardH / 2 + 6);
+    pileLabel.position.set(this.pilePos.x, centerY + cardH / 2 + 6 * this.m.ui);
     this.table.addChild(pileLabel);
 
     // Màu hiện tại: vòng sáng quanh lá đỉnh.
@@ -271,10 +351,10 @@ export class TableScene {
     const dir = view.direction === 1 ? t("clockwise") : t("counterClockwise");
     const info = new Text({
       text: t("colorInfo", { color: colorName, dir }),
-      style: { ...TEXT_STYLE, fontSize: 12, fill: 0xc9c3f0 },
+      style: { ...TEXT_STYLE, fontSize: Math.round(13 * this.m.ui), fill: 0xe8e4ff },
     });
     info.anchor.set(0.5, 0);
-    info.position.set(W / 2, centerY + cardH / 2 + 24);
+    info.position.set(W / 2, centerY + cardH / 2 + 24 * this.m.ui);
     this.table.addChild(info);
 
     if (view.pendingPenalty) {
@@ -291,22 +371,28 @@ export class TableScene {
   /** Bài trên tay xoè hình quạt; lá đánh được nhô lên, lá không đánh được làm mờ. */
   private renderHand() {
     const view = this.snap!.view;
-    const { width: W, cardW, cardH, handY } = this.m;
+    const { width: W, cardW, cardH, handY, handRows, rowGap } = this.m;
     const hand = view.hand;
     const n = hand.length;
     if (n === 0) return;
     const playable = this.playable();
     const myTurn = view.current === view.seat;
     const maxSpan = W - cardW - 16;
-    const step = n > 1 ? Math.min(cardW * 0.66, maxSpan / (n - 1)) : 0;
-    const startX = W / 2 - (step * (n - 1)) / 2;
+    // Hai hàng: nửa đầu ở hàng sau (cao hơn), nửa sau ở hàng trước, mỗi hàng xoè riêng.
+    const back = handRows === 2 ? Math.ceil(n / 2) : n;
     hand.forEach((card, i) => {
-      const t = n > 1 ? i / (n - 1) - 0.5 : 0;
-      const rotation = t * Math.min(0.5, n * 0.035);
+      const row = i < back ? 0 : 1;
+      const k = row === 0 ? i : i - back;
+      const m = row === 0 ? back : n - back;
+      const step = m > 1 ? Math.min(cardW * 0.66, maxSpan / (m - 1)) : 0;
+      const startX = W / 2 - (step * (m - 1)) / 2;
+      const t = m > 1 ? k / (m - 1) - 0.5 : 0;
+      const rotation = t * Math.min(handRows === 2 ? 0.25 : 0.5, m * 0.035);
       const canPlay = playable.has(card.id);
       const isSelected = this.selected === card.id;
-      const x = startX + i * step;
-      const y = handY + Math.abs(t) * 14 - (isSelected ? cardH * 0.28 : canPlay ? 8 : 0);
+      const x = startX + k * step;
+      const rowY = handRows === 2 && row === 0 ? handY - rowGap : handY;
+      const y = rowY + Math.abs(t) * 14 - (isSelected ? cardH * 0.28 : canPlay ? 8 : 0);
       this.handPos.set(card.id, { x, y, rotation });
       const sprite = this.cardSprite(card, cardW, cardH);
       sprite.position.set(x, y);
@@ -354,6 +440,7 @@ export class TableScene {
     const { cardW, cardH } = this.m;
     for (const e of events) {
       if (e.type === "played") {
+        this.announcePlay(e);
         const from =
           e.seat === me
             ? (this.handPos.get(e.card.id) ?? this.seatPos.get(me)!)
@@ -381,6 +468,14 @@ export class TableScene {
         this.floatText(t("fxCaught"), this.seatPos.get(e.targetSeat), 0xe0457b);
       } else if (e.type === "skipped") {
         this.floatText(t("fxSkipped"), this.seatPos.get(e.seat), 0xc9c3f0);
+        // Lá +2/+4 đã có chữ lớn nói ai bị phạt: không báo thêm "mất lượt" cho cùng người.
+        const penalty = events.some(
+          (x) =>
+            x.type === "played" && x.card.type !== "number" && /^(rut2|doimau4)$/.test(x.card.kind),
+        );
+        if (!penalty) this.bigText(t("fxSkipBig", { name: this.name(e.seat) }), 0xffd166);
+      } else if (e.type === "reversed") {
+        this.bigText(t("fxReverseBig"), 0xffd166);
       } else if (e.type === "mirrored") {
         const at = this.seatPos.get(e.seat);
         const to = this.seatPos.get(e.targetSeat);
@@ -451,6 +546,98 @@ export class TableScene {
     });
   }
 
+  /** Lá đặc biệt vừa đánh: chữ lớn giữa bàn nói rõ chuyện gì xảy ra (phỏng vấn trực quan, câu 6). */
+  private announcePlay(e: Extract<GameEvent, { type: "played" }>) {
+    const view = this.snap?.view;
+    if (!view) return;
+    const kind = e.card.type === "number" ? null : e.card.kind;
+    const chosen = e.chosenColor;
+    const sub = chosen ? t("fxColorBig", { c: colorLabel(chosen).toUpperCase() }) : undefined;
+    const subColor = chosen ? hexToNumber(COLOR_META[chosen].hex) : undefined;
+    if (kind === "rut2" || kind === "doimau4") {
+      const n = view.players.length;
+      let next = e.seat;
+      for (let i = 0; i < n; i++) {
+        next = (((next + view.direction) % n) + n) % n;
+        if (!view.chaos?.eliminated.includes(next)) break;
+      }
+      const name = next === view.seat ? t("you").toLocaleLowerCase() : this.name(next);
+      this.bigText(t("fxDrawBig", { n: kind === "rut2" ? 2 : 4, name }), 0xffd166, sub, subColor);
+    } else if (kind === "doimau" && sub) {
+      this.bigText(sub, subColor ?? 0xffffff);
+    }
+  }
+
+  /** Chữ lớn nổi lên trên đống bài giữa bàn kèm chùm sáng, giữ một nhịp rồi mờ đi. */
+  private bigText(text: string, color: number, sub?: string, subColor?: number) {
+    const { width: W, cardH, centerY } = this.m;
+    const box = new Container();
+    const burst = getFx("no-sang");
+    if (burst) {
+      const b = new Sprite(burst);
+      b.anchor.set(0.5);
+      b.width = b.height = Math.min(W * 0.7, 300);
+      box.addChild(b);
+    }
+    const main = new Text({
+      text,
+      style: {
+        ...TEXT_STYLE,
+        fontSize: Math.round(Math.min(46, Math.max(28, W / 13))),
+        fontWeight: "900",
+        fill: color,
+        stroke: { color: 0x2a1a00, width: 6, join: "round" },
+        dropShadow: { color: 0x000000, alpha: 0.6, blur: 6, distance: 3, angle: 1.2 },
+        align: "center",
+        wordWrap: true,
+        wordWrapWidth: W * 0.9,
+      },
+    });
+    main.anchor.set(0.5);
+    box.addChild(main);
+    if (sub) {
+      const s2 = new Text({
+        text: sub,
+        style: {
+          ...TEXT_STYLE,
+          fontSize: Math.round(Math.min(30, Math.max(20, W / 20))),
+          fontWeight: "900",
+          fill: subColor ?? 0xffffff,
+          stroke: { color: 0x120c2c, width: 5, join: "round" },
+        },
+      });
+      s2.anchor.set(0.5, 0);
+      s2.position.set(0, main.height / 2 + 2);
+      box.addChild(s2);
+    }
+    const at = { x: W / 2, y: centerY - cardH * 0.95 };
+    box.position.set(at.x, at.y);
+    // Hai chữ lớn liền nhau (vd Đảo chiều rồi Mất lượt): chữ sau đợi chữ trước xong.
+    const now = performance.now();
+    const wait = Math.max(0, this.bigUntil - now);
+    this.bigUntil = now + wait + 1550;
+    if (wait) box.alpha = 0;
+    this.fx.addChild(box);
+    const still = { ...at, rotation: 0, scale: 1, alpha: 1 };
+    this.tweens.push({
+      obj: box,
+      from: { ...at, rotation: 0, scale: 0.4, alpha: 1 },
+      to: still,
+      delay: wait,
+      duration: 260,
+      elapsed: 0,
+    });
+    this.tweens.push({
+      obj: box,
+      from: still,
+      to: { x: at.x, y: at.y - 24, rotation: 0, scale: 1.05, alpha: 0 },
+      delay: wait + 1100,
+      duration: 450,
+      elapsed: 0,
+      onDone: () => box.destroy({ children: true }),
+    });
+  }
+
   private floatText(text: string, at: Point | undefined, color: number) {
     if (!at) return;
     const t = new Text({
@@ -488,6 +675,54 @@ export class TableScene {
       for (const tw of done) tw.onDone?.();
     }
     this.drawTimer();
+    this.drawPointer(dt);
+  }
+
+  /**
+   * Sao chổi chỉ lượt: mỗi lần đổi lượt bay từ người vừa đi (theo chiều chơi) về phía người kế,
+   * rồi đứng gần người đó và nhịp nhẹ. Đảo chiều thì sao chổi bay ngược lại.
+   */
+  private drawPointer(dt: number) {
+    const view = this.snap?.view;
+    const tex = getFx("sao-choi");
+    if (!view || view.phase !== "playing" || !tex) {
+      if (this.comet) this.comet.visible = false;
+      return;
+    }
+    if (!this.comet) {
+      this.comet = new Sprite(tex);
+      this.comet.anchor.set(0.85, 0.5);
+      this.pointer.addChild(this.comet);
+    }
+    const n = view.players.length;
+    const to = this.seatPos.get(view.current);
+    const prevSeat = (((view.current - view.direction) % n) + n) % n;
+    const from = this.seatPos.get(prevSeat) ?? { x: this.m.width / 2, y: this.m.centerY };
+    if (!to) return;
+    const key = `${view.current}:${view.direction}`;
+    if (key !== this.cometTurn) {
+      this.cometTurn = key;
+      this.cometAge = 0;
+    }
+    this.cometAge += dt;
+    // Đầu sao chổi dừng ở 78% quãng đường (không che người đang đánh), nhịp 3% quanh đó.
+    const p = easeOutCubic(Math.min(1, this.cometAge / 650)) * 0.78;
+    const wob = this.cometAge > 650 ? Math.sin(this.cometAge / 260) * 0.03 : 0;
+    const k = p + wob;
+    // Đi theo đường cong nhẹ qua giữa bàn cho dễ thấy hướng.
+    const mid = { x: this.m.width / 2, y: this.m.centerY };
+    const qx = (1 - k) * (1 - k) * from.x + 2 * (1 - k) * k * mid.x + k * k * to.x;
+    const qy = (1 - k) * (1 - k) * from.y + 2 * (1 - k) * k * mid.y + k * k * to.y;
+    const dx = 2 * (1 - k) * (mid.x - from.x) + 2 * k * (to.x - mid.x);
+    const dy = 2 * (1 - k) * (mid.y - from.y) + 2 * k * (to.y - mid.y);
+    const c = this.comet;
+    c.visible = true;
+    c.position.set(qx, qy);
+    c.rotation = Math.atan2(dy, dx);
+    const len = Math.min(220, Math.max(120, this.m.width * 0.35));
+    c.width = len;
+    c.height = len * 0.67;
+    c.alpha = 0.85 + Math.sin(this.cometAge / 200) * 0.15;
   }
 
   /** Vòng đếm giờ quanh người đang có lượt (lượt của mình hiện ở dòng trạng thái). */
@@ -498,19 +733,21 @@ export class TableScene {
     if (!view || view.phase !== "playing" || view.current === view.seat) return;
     const pos = this.seatPos.get(view.current);
     if (!pos) return;
+    if (!this.snap!.turnDeadline) return; // ván tập: không tính giờ
     const total = (this.snap!.view.rules.turnSeconds || 15) * 1000;
     const left = Math.max(0, this.snap!.turnDeadline + this.skew - Date.now());
     const frac = Math.min(1, left / total);
-    g.arc(pos.x, pos.y, 30, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
-    g.stroke({ width: 4, color: frac < 0.3 ? 0xe0457b : 0xffd166 });
+    g.arc(pos.x, pos.y, 41 * this.m.ui, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    g.stroke({ width: 5, color: frac < 0.3 ? 0xe0457b : 0xffd166 });
   }
 
   /** Gỡ khỏi ứng dụng PixiJS dùng chung (ứng dụng được giữ lại cho lần vào bàn sau). */
   destroy() {
+    this.destroyed = true;
     this.tweens = [];
     this.app.ticker.remove(this.onTick);
     this.app.renderer.off("resize", this.onResize);
-    for (const layer of [this.table, this.timerRing, this.fx]) {
+    for (const layer of [this.table, this.pointer, this.timerRing, this.fx]) {
       this.app.stage.removeChild(layer);
       layer.destroy({ children: true });
     }

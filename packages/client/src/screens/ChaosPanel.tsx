@@ -30,8 +30,11 @@ function activeOthers(view: PlayerView) {
 export function ChaosStrip({ view, name }: { view: PlayerView; name: Name }) {
   const t = useT();
   const c = view.chaos;
+  // Chạm thẻ biến cố để đọc lại luật (phỏng vấn trực quan, câu 7).
+  const [open, setOpen] = useState<string | null>(null);
   if (!c) return null;
   const pct = Math.round((c.meter / 12) * 100);
+  const openEffect = c.effects.find((e) => e.kind === open);
   return (
     <div className="chaos-strip" data-testid="chaos-strip">
       <div
@@ -54,14 +57,27 @@ export function ChaosStrip({ view, name }: { view: PlayerView; name: Name }) {
         {c.lock && <span className="chip">{t("lockOn", { color: colorName(c.lock.color) })}</span>}
         {c.rain && <span className="chip">{t("rainOn", { n: c.rain.count })}</span>}
         {c.effects.map((e) => (
-          <span key={e.kind} className="chip effect" title={chaosEventHelp(e.kind)}>
+          <button
+            type="button"
+            key={e.kind}
+            className={`chip effect${open === e.kind ? " open" : ""}`}
+            title={chaosEventHelp(e.kind)}
+            aria-expanded={open === e.kind}
+            onClick={() => setOpen(open === e.kind ? null : e.kind)}
+          >
             {t("effectLeft", { name: chaosEventName(e.kind), n: e.turnsLeft })}
             {e.kind === "nangmua" && e.sunny && e.rainy
               ? ` (${t("sunRain", { sun: colorName(e.sunny), rain: colorName(e.rainy) })})`
               : ""}
-          </span>
+            <span aria-hidden="true"> ⓘ</span>
+          </button>
         ))}
       </div>
+      {openEffect && (
+        <p className="chip-help" role="note" onClick={() => setOpen(null)}>
+          {chaosEventHelp(openEffect.kind)}
+        </p>
+      )}
     </div>
   );
 }
@@ -385,7 +401,8 @@ export function CardHelp({
   // Đồng hồ riêng: góc nhìn mới (bài trên tay đổi) không được huỷ việc tự ẩn.
   useEffect(() => {
     if (!auto) return;
-    const id = setTimeout(() => setAuto(null), 2000);
+    // Lần đầu cầm lá mới: để đủ lâu để đọc, chạm vào thì ẩn.
+    const id = setTimeout(() => setAuto(null), 7000);
     return () => clearTimeout(id);
   }, [auto]);
 
@@ -401,6 +418,7 @@ export function CardHelp({
     <div className="card-help" role="status" onClick={close}>
       <strong>{kind && !pressed ? t("newCard", { name: kindName(kind) }) : cardName(card)}</strong>
       {kind && <span>{chaosCardHelp(kind)}</span>}
+      {kind && !pressed && <small>{t("holdToReread")}</small>}
     </div>
   );
 }

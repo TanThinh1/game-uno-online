@@ -4,25 +4,32 @@ import { watch } from "./diagnose";
 // Người chơi lần đầu: chưa có cài đặt nào trên máy.
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test("lần đầu vào bàn: hiện hướng dẫn 5 bước, xem xong không hiện lại", async ({ page }) => {
-  test.setTimeout(60_000);
+test("lần đầu vào bàn: hướng dẫn ngay trên bàn, ván tập không tính giờ", async ({ page }) => {
+  // Đợi hẳn 17 giây (quá 15 giây của một lượt) để chắc không bị máy đánh thay.
+  test.setTimeout(120_000);
   const w = watch(page);
   await page.goto("/");
   await page.getByLabel("Tên của bạn").fill("Hà");
   await page.getByRole("button", { name: "Chơi với máy" }).click();
-  const tut = page.getByRole("dialog", { name: "Cách chơi" });
-  await expect(tut).toBeVisible({ timeout: 20_000 });
-  for (let i = 1; i < 5; i++) {
-    await expect(tut.getByText(`Bước ${i}/5`)).toBeVisible();
-    await tut.getByRole("button", { name: "Tiếp" }).click();
-  }
-  await tut.getByRole("button", { name: "Chơi thôi" }).click();
-  await expect(tut).toHaveCount(0);
-  await page.reload();
   await w.explain(
     expect(page.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 }),
   );
+  // Không còn hộp hướng dẫn che bàn: lời nhắc nằm cạnh tay bài.
   await expect(page.getByRole("dialog", { name: "Cách chơi" })).toHaveCount(0);
+  const coach = page.getByRole("note");
+  await expect(coach).toBeVisible({ timeout: 20_000 });
+  // Tới lượt mình: không có đồng hồ, đợi bao lâu cũng không bị máy đánh thay.
+  await expect(page.getByText("Lượt của bạn · ván tập, không tính giờ")).toBeVisible({
+    timeout: 30_000,
+  });
+  const cards = await page.getByTestId("hand-card").count();
+  await page.waitForTimeout(17_000);
+  await expect(page.getByTestId("hand-card")).toHaveCount(cards);
+  await expect(page.getByText("Lượt của bạn · ván tập, không tính giờ")).toBeVisible();
+  // Bấm "Đã hiểu" thì lời nhắc đó ẩn đi.
+  const tip = await coach.locator("p").textContent();
+  await coach.getByRole("button", { name: "Đã hiểu" }).dispatchEvent("click");
+  await expect(page.getByRole("note").filter({ hasText: tip ?? "" })).toHaveCount(0);
 });
 
 test("đổi sang tiếng Anh trong Cài đặt, giữ khi tải lại trang", async ({ page }) => {

@@ -10,6 +10,8 @@ export type ClientIntent =
   | { t: "setRules"; rules: Partial<RuleSet> }
   | { t: "setBots"; count: number; level?: "de" | "thuong" | "kho" }
   | { t: "resume" }
+  /** Ván tập của người mới: ván đầu không tính giờ lượt cho người thật (chỉ chủ phòng, ở sảnh). */
+  | { t: "setPractice"; on: boolean }
   | { t: "start" }
   | { t: "play"; cardId: number; chosenColor?: CardColor; extra?: ChaosPlayExtra }
   | { t: "draw" }
@@ -40,6 +42,7 @@ export const CLIENT_INTENT_TYPES = [
   "setRules",
   "setBots",
   "resume",
+  "setPractice",
   "start",
   "play",
   "draw",
