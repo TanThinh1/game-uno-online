@@ -43,6 +43,8 @@ export function MiniCard({
   children?: ReactNode;
 }) {
   const url = artUrl(art);
+  // Lá chức năng có ký hiệu tranh vẽ thì hiện huy hiệu tranh thay cho chữ, như ô góc trên bàn.
+  const icon = artUrl(`ky-hieu-${art}`);
   return (
     <span
       className={`mini-card${small ? " small" : ""}`}
@@ -51,7 +53,7 @@ export function MiniCard({
         ...(color ? { ["--mau" as string]: COLOR_META[color].hex } : {}),
       }}
     >
-      {children}
+      {icon ? <img className="mini-card-icon" src={icon} alt="" /> : children}
     </span>
   );
 }
