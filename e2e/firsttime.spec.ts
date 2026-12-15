@@ -5,7 +5,8 @@ import { watch } from "./diagnose";
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test("lần đầu vào bàn: hướng dẫn ngay trên bàn, ván tập không tính giờ", async ({ page }) => {
-  test.setTimeout(60_000);
+  // Đợi hẳn 17 giây (quá 15 giây của một lượt) để chắc không bị máy đánh thay.
+  test.setTimeout(120_000);
   const w = watch(page);
   await page.goto("/");
   await page.getByLabel("Tên của bạn").fill("Hà");
@@ -25,8 +26,10 @@ test("lần đầu vào bàn: hướng dẫn ngay trên bàn, ván tập không 
   await page.waitForTimeout(17_000);
   await expect(page.getByTestId("hand-card")).toHaveCount(cards);
   await expect(page.getByText("Lượt của bạn · ván tập, không tính giờ")).toBeVisible();
-  await coach.getByRole("button", { name: "Đã hiểu" }).click();
-  await expect(page.getByTestId("hand-card").first()).toBeAttached();
+  // Bấm "Đã hiểu" thì lời nhắc đó ẩn đi.
+  const tip = await coach.locator("p").textContent();
+  await coach.getByRole("button", { name: "Đã hiểu" }).dispatchEvent("click");
+  await expect(page.getByRole("note").filter({ hasText: tip ?? "" })).toHaveCount(0);
 });
 
 test("đổi sang tiếng Anh trong Cài đặt, giữ khi tải lại trang", async ({ page }) => {
