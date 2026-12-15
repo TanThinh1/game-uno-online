@@ -144,7 +144,7 @@ const vi = {
   home: "Về trang chủ",
   // Cài đặt
   language: "Ngôn ngữ",
-  sfxVolume: "Hiệu ứng",
+  sfxVolume: "Âm thanh hiệu ứng",
   musicVolume: "Nhạc nền",
   mute: "Tắt tiếng",
   vibrate: "Rung",
@@ -196,7 +196,7 @@ const vi = {
   done: "Chơi thôi",
   skip: "Bỏ qua",
   // Chế độ Hỗn loạn
-  effects: "Hiệu ứng",
+  effects: "Hình hiệu ứng",
   effectsAuto: "Tự động",
   effectsFull: "Đầy đủ",
   effectsLight: "Nhẹ (máy yếu)",

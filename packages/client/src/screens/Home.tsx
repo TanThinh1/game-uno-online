@@ -2,8 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@gamebai/shared-types";
 import { gameName, useT } from "../game/i18n";
 import { createRoom, joinRoom, playWithBots, savedName, wakeServer } from "../game/net";
-import { appPath, codeFromPath } from "../game/paths";
+import { codeFromPath } from "../game/paths";
 import { useSettings } from "../game/settings";
+import { MiniCard } from "./Art";
 import { FeedbackButton } from "./Feedback";
 import { SettingsDialog } from "./Settings";
 import { Tutorial } from "./Tutorial";
@@ -27,7 +28,13 @@ export function Home({ connecting }: { connecting: boolean }) {
 
   return (
     <main className="screen home">
-      <img src={appPath("logo.svg")} alt="" width={96} height={96} className="logo" />
+      <div className="hero-fan" aria-hidden="true">
+        <MiniCard art="nen-tim" color="tim">
+          7
+        </MiniCard>
+        <MiniCard art="mat-sau" />
+        <MiniCard art="doimau4" />
+      </div>
       <h1>{gameName(lang)}</h1>
       <p className="tagline">{t("tagline")}</p>
 
