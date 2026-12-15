@@ -136,13 +136,17 @@ export function Game() {
       ? null
       : has("callLastCard")
         ? "call"
-        : myTurn && playable.size > 0
-          ? "play"
-          : myTurn && has("draw")
-            ? "draw"
-            : !myTurn
-              ? "wait"
-              : null;
+        : myTurn && has("acceptPenalty")
+          ? "penalty"
+          : myTurn && playable.size > 0
+            ? "play"
+            : myTurn && has("draw")
+              ? "draw"
+              : myTurn && has("pass")
+                ? "pass"
+                : !myTurn
+                  ? "wait"
+                  : null;
 
   return (
     <main className="game">

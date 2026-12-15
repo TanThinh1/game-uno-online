@@ -94,6 +94,8 @@ const vi = {
   coachPlay:
     "Chạm lá đang sáng để nhấc lên, chạm lần nữa để đánh. Lá phải cùng màu hoặc cùng số, ký hiệu với lá giữa bàn.",
   coachDraw: "Không có lá nào sáng? Bấm Rút để rút 1 lá.",
+  coachPass: "Lá vừa rút không đánh được? Bấm Bỏ lượt.",
+  coachPenalty: "Bị phạt rút bài: có lá +2 hoặc +4 thì đánh chồng lên, không thì bấm Chấp nhận.",
   coachCall: "Còn 2 lá: bấm “{call}” rồi mới đánh, kẻo bị bắt lỗi phải rút 2.",
   coachWait: "Sao chổi vàng chỉ người đang tới lượt. Máy đánh xong là tới bạn.",
   coachGotIt: "Đã hiểu",
@@ -346,6 +348,8 @@ const en: Record<MessageKey, string> = {
   coachPlay:
     "Tap a glowing card to lift it, tap again to play. It must match the center card's color, number or symbol.",
   coachDraw: "No glowing card? Tap Draw to take 1 card.",
+  coachPass: "Can't play the card you drew? Tap Pass.",
+  coachPenalty: "You must draw: stack a +2 or +4 if you have one, or tap Accept.",
   coachCall: "Two cards left: tap “{call}” before you play, or get caught and draw 2.",
   coachWait: "The golden comet points at whoever's turn it is. Your turn comes after the bots.",
   coachGotIt: "Got it",
