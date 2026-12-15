@@ -6,6 +6,7 @@ import { updateSettings, useSettings } from "../game/settings";
 import { FX_URLS } from "../game/fx";
 import { SettingsDialog } from "./Settings";
 import { Tutorial } from "./Tutorial";
+import { COLOR_SYMBOL, colorButtonStyle } from "./Art";
 import { cardName } from "../game/cards";
 import { tableMetrics } from "../game/layout";
 import { leaveRoom, send } from "../game/net";
@@ -363,10 +364,10 @@ export function Game() {
                 <button
                   key={c}
                   className="btn color"
-                  style={{ background: COLOR_META[c].hex }}
+                  style={colorButtonStyle(c)}
                   onClick={() => pickColor(c)}
                 >
-                  {colorName(c)} {SYMBOLS[COLOR_META[c].symbol]}
+                  {colorName(c)} {COLOR_SYMBOL[COLOR_META[c].symbol]}
                 </button>
               ))}
             </div>
@@ -380,13 +381,6 @@ export function Game() {
     </main>
   );
 }
-
-const SYMBOLS: Record<string, string> = {
-  circle: "●",
-  triangle: "▲",
-  square: "■",
-  diamond: "◆",
-};
 
 function RoundOver() {
   const t = useT();

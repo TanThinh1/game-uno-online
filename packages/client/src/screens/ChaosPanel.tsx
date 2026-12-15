@@ -16,6 +16,7 @@ import {
   useT,
 } from "../game/i18n";
 import { send } from "../game/net";
+import { COLOR_SYMBOL, colorButtonStyle } from "./Art";
 
 type Name = (seat: number) => string;
 
@@ -298,10 +299,10 @@ export function ChaosPickDialog({
                 <button
                   key={c}
                   className="btn color"
-                  style={{ background: COLOR_META[c].hex }}
+                  style={colorButtonStyle(c)}
                   onClick={() => play({ lockColor: c })}
                 >
-                  {colorName(c)}
+                  {colorName(c)} {COLOR_SYMBOL[COLOR_META[c].symbol]}
                 </button>
               ))}
             </div>

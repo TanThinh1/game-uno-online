@@ -1,4 +1,8 @@
-import { Application } from "pixi.js";
+import { Application, loadTextures } from "pixi.js";
+
+// Tải tranh bằng luồng phụ (worker) làm Safari báo lỗi "blob:… due to access control checks"
+// khi trang tải lại giữa lúc đang tải tranh. Tranh nhỏ nên giải mã ở luồng chính cũng đủ nhanh.
+if (loadTextures.config) loadTextures.config.preferWorkers = false;
 
 let appPromise: Promise<Application> | null = null;
 

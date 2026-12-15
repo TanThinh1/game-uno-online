@@ -1,13 +1,76 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { lastCardCall, useT, type MessageKey } from "../game/i18n";
 import { updateSettings } from "../game/settings";
+import { MiniCard } from "./Art";
 
-const STEPS: { title: MessageKey; body: MessageKey; demo: string }[] = [
-  { title: "tut1Title", body: "tut1Body", demo: "🏁" },
-  { title: "tut2Title", body: "tut2Body", demo: "7 → 7" },
-  { title: "tut3Title", body: "tut3Body", demo: "⊘ ⇄ +2 ✦ +4" },
-  { title: "tut4Title", body: "tut4Body", demo: "🂠" },
-  { title: "tut5Title", body: "tut5Body", demo: "✋" },
+// Minh hoạ bằng chính lá tranh vẽ của game, để hướng dẫn trông giống bàn chơi thật.
+const STEPS: { title: MessageKey; body: MessageKey; demo: ReactNode }[] = [
+  {
+    title: "tut1Title",
+    body: "tut1Body",
+    demo: (
+      <>
+        <MiniCard art="nen-cam" color="cam" small>
+          3
+        </MiniCard>
+        <MiniCard art="nen-ngoc" color="ngoc" small>
+          8
+        </MiniCard>
+        <MiniCard art="mat-sau" small />
+      </>
+    ),
+  },
+  {
+    title: "tut2Title",
+    body: "tut2Body",
+    demo: (
+      <>
+        <MiniCard art="nen-ngoc" color="ngoc">
+          7
+        </MiniCard>
+        <span>→</span>
+        <MiniCard art="nen-hong" color="hong">
+          7
+        </MiniCard>
+      </>
+    ),
+  },
+  {
+    title: "tut3Title",
+    body: "tut3Body",
+    demo: (
+      <>
+        <MiniCard art="chan" color="tim" small>
+          ⊘
+        </MiniCard>
+        <MiniCard art="daochieu" color="cam" small>
+          ⇄
+        </MiniCard>
+        <MiniCard art="rut2" color="ngoc" small>
+          +2
+        </MiniCard>
+        <MiniCard art="doimau" small>
+          ✦
+        </MiniCard>
+        <MiniCard art="doimau4" small>
+          +4
+        </MiniCard>
+      </>
+    ),
+  },
+  { title: "tut4Title", body: "tut4Body", demo: <MiniCard art="mat-sau" /> },
+  {
+    title: "tut5Title",
+    body: "tut5Body",
+    demo: (
+      <>
+        <MiniCard art="nen-tim" color="tim">
+          5
+        </MiniCard>
+        <span>!</span>
+      </>
+    ),
+  },
 ];
 
 /** Hướng dẫn 5 bước, tự hiện ở ván đầu tiên và mở lại được từ trang chủ. */
