@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { LegalAction } from "@gamebai/core";
 import { COLOR_META, COLORS, type CardColor } from "@gamebai/shared-types";
 import { colorName, lastCardCall, useT } from "../game/i18n";
-import { useSettings } from "../game/settings";
+import { updateSettings, useSettings } from "../game/settings";
+import { FX_URLS } from "../game/fx";
 import { SettingsDialog } from "./Settings";
 import { Tutorial } from "./Tutorial";
 import { cardName } from "../game/cards";
@@ -47,9 +48,10 @@ function useElementSize<T extends HTMLElement>() {
 
 export function Game() {
   const t = useT();
-  const [panel, setPanel] = useState<"settings" | "tutorial" | null>(() =>
-    useSettings.getState().tutorialDone ? null : "tutorial",
-  );
+  // Người mới không còn bị chặn bởi 5 trang hướng dẫn: hướng dẫn hiện ngay trên bàn (CoachTip).
+  const [panel, setPanel] = useState<"settings" | "tutorial" | null>(null);
+  const coaching = !useSettings((s) => s.tutorialDone);
+  const [seenTips, setSeenTips] = useState<string[]>([]);
   const lobby = useGame((s) => s.lobby)!;
   const snap = useGame((s) => s.snap);
   const skew = useGame((s) => s.clockSkew);
@@ -105,6 +107,42 @@ export function Game() {
       .map((a) => (a as { cardId: number }).cardId),
   );
   const over = lobby.phase === "roundOver" || lobby.phase === "matchOver";
+  const untimed = !!snap && snap.turnDeadline === 0;
+  const totalMs = (view?.rules.turnSeconds || 15) * 1000;
+  const leftFrac = snap
+    ? Math.max(0, Math.min(1, (snap.turnDeadline + skew - Date.now()) / totalMs))
+    : 0;
+
+  // Chữ lớn "LƯỢT CỦA BẠN!" mỗi lần tới lượt mình.
+  const [turnFlash, setTurnFlash] = useState(0);
+  const wasMyTurn = useRef(false);
+  useEffect(() => {
+    const now = !!myTurn && !reacting;
+    if (now && !wasMyTurn.current) setTurnFlash((n) => n + 1);
+    wasMyTurn.current = now;
+  }, [myTurn, reacting]);
+  useEffect(() => {
+    if (!turnFlash) return;
+    const id = setTimeout(() => setTurnFlash(0), 1400);
+    return () => clearTimeout(id);
+  }, [turnFlash]);
+
+  // Xong ván đầu là xong phần hướng dẫn.
+  useEffect(() => {
+    if (coaching && over) updateSettings({ tutorialDone: true });
+  }, [coaching, over]);
+  const tip =
+    !coaching || over || view?.phase !== "playing" || reacting
+      ? null
+      : has("callLastCard")
+        ? "call"
+        : myTurn && playable.size > 0
+          ? "play"
+          : myTurn && has("draw")
+            ? "draw"
+            : !myTurn
+              ? "wait"
+              : null;
 
   return (
     <main className="game">
@@ -153,7 +191,7 @@ export function Game() {
       <div className="table-wrap" ref={wrapRef}>
         <TableCanvas onPlayCard={playCard} onLongPressCard={setHelpCard} />
 
-        <div className="actions" style={{ top: m.handTop - 50 }}>
+        <div className="actions" style={{ top: m.handTop - 60 }}>
           {has("draw") && (
             <button className="btn" onClick={() => send({ t: "draw" })}>
               {t("draw")}
@@ -179,13 +217,48 @@ export function Game() {
           )}
         </div>
 
-        <p className="status">
+        <p
+          className={`status${myTurn ? " mine" : ""}`}
+          style={{ top: m.handTop - 92, visibility: turnFlash ? "hidden" : undefined }}
+        >
           {view?.phase !== "playing" || reacting
             ? ""
             : myTurn
-              ? t("yourTurn", { s: secs })
-              : t("theirTurn", { name: name(view.current), s: secs })}
+              ? untimed
+                ? t("untimed")
+                : t("secsLeft", { s: secs })
+              : untimed
+                ? t("theirTurnUntimed", { name: name(view.current) })
+                : t("theirTurn", { name: name(view.current), s: secs })}
         </p>
+        {myTurn && !reacting && !untimed && (
+          <div className="turn-timer" style={{ top: m.handTop - 8 }} aria-hidden="true">
+            <b
+              style={{
+                width: `${leftFrac * 100}%`,
+                background: leftFrac < 0.3 ? "#e0457b" : leftFrac < 0.6 ? "#ffd56b" : "#3ed598",
+              }}
+            />
+          </div>
+        )}
+        {turnFlash > 0 && (
+          <div className="turn-flash" key={turnFlash} style={{ top: m.handTop - 150 }}>
+            <img src={FX_URLS["no-sang"]} alt="" />
+            <strong>{t("yourTurnBig")}</strong>
+          </div>
+        )}
+        {tip && !turnFlash && !seenTips.includes(tip) && (
+          <div className="coach" role="note" style={{ bottom: h - m.handTop + 102 }}>
+            <p>
+              {t(`coach${tip[0]!.toUpperCase()}${tip.slice(1)}` as "coachPlay", {
+                call: lastCardCall(),
+              })}
+            </p>
+            <button className="btn small" onClick={() => setSeenTips((v) => [...v, tip])}>
+              {t("coachGotIt")}
+            </button>
+          </div>
+        )}
 
         {/* Bản sao bài trên tay cho trình đọc màn hình và bàn phím. */}
         <ul className="sr-only" aria-label={t("handLabel")}>

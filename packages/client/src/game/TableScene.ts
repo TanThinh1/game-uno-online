@@ -1,4 +1,11 @@
-import { Container, Graphics, Text, type Application, type TextStyleOptions } from "pixi.js";
+import {
+  Container,
+  Graphics,
+  Sprite,
+  Text,
+  type Application,
+  type TextStyleOptions,
+} from "pixi.js";
 import type { GameEvent, LegalAction } from "@gamebai/core";
 import type { LobbyInfo, SeatSnapshot } from "@gamebai/server/protocol";
 import { COLOR_META } from "@gamebai/shared-types";
@@ -16,6 +23,7 @@ import {
 import { chaosEventHelp, chaosEventName } from "./i18n";
 import { hexToNumber } from "./cards";
 import { tableMetrics, type TableMetrics } from "./layout";
+import { getFx, loadFx } from "./fx";
 
 export interface SceneCallbacks {
   /** Người chơi chạm lần hai vào lá đang chọn: muốn đánh lá này. */
@@ -59,6 +67,12 @@ export class TableScene {
   private readonly table = new Container();
   private readonly fx = new Container();
   private readonly timerRing = new Graphics();
+  /** Sao chổi chỉ về người đang có lượt (bay từ người vừa đánh tới người kế). */
+  private readonly pointer = new Container();
+  private comet: Sprite | null = null;
+  private cometTurn = "";
+  private cometAge = 0;
+
   private snap: SeatSnapshot | null = null;
   private lobby: LobbyInfo | null = null;
   private skew = 0;
@@ -75,11 +89,15 @@ export class TableScene {
     private readonly cb: SceneCallbacks,
   ) {
     this.m = tableMetrics(app.screen.width, app.screen.height);
-    app.stage.addChild(this.table, this.timerRing, this.fx);
+    app.stage.addChild(this.table, this.pointer, this.timerRing, this.fx);
+    void loadFx().then(() => {
+      if (!this.destroyed) this.render();
+    });
     app.ticker.add(this.onTick);
     app.renderer.on("resize", this.onResize);
   }
 
+  private destroyed = false;
   private readonly fps = new FpsWatch();
   private artRequested = false;
   private readonly onTick = (t: { deltaMS: number }) => {
@@ -171,30 +189,49 @@ export class TableScene {
     const ghost = chaos?.eliminated.includes(seat) ?? false;
     if (ghost) c.alpha = 0.45;
 
-    const g = new Graphics();
-    if (view.current === seat && view.phase === "playing") {
-      g.circle(0, 0, 33).fill({ color: 0xffd166, alpha: 0.18 });
+    const playing = view.phase === "playing";
+    const active = playing && view.current === seat;
+    // Tới lượt mình: người khác mờ đi để mắt dồn vào tay bài. Người đang đánh to hơn, có hào quang.
+    if (playing && view.current === view.seat && !ghost) c.alpha = Math.min(c.alpha, 0.5);
+    const R = active ? 35 : 26;
+    if (active) {
+      const halo = getFx("hao-quang");
+      if (halo) {
+        const s = new Sprite(halo);
+        s.anchor.set(0.5);
+        s.width = s.height = R * 3.4;
+        c.addChild(s);
+      } else {
+        c.addChild(new Graphics().circle(0, 0, R + 8).fill({ color: 0xffd166, alpha: 0.25 }));
+      }
     }
-    g.circle(0, 0, 26)
+    const g = new Graphics();
+    g.circle(0, 0, R)
       .fill(player?.bot ? 0x3d3470 : 0x4b3fa3)
-      .stroke({ width: 2, color: 0xffffff });
+      .stroke({ width: active ? 3 : 2, color: active ? 0xffd166 : 0xffffff });
     c.addChild(g);
 
     const initial = new Text({
       text: (this.name(seat).replace(/^(Máy|Bot)\s+/, "")[0] ?? "?").toUpperCase(),
-      style: { ...TEXT_STYLE, fontSize: 20, fontWeight: "700" },
+      style: { ...TEXT_STYLE, fontSize: active ? 26 : 20, fontWeight: "700" },
     });
     initial.anchor.set(0.5);
     c.addChild(initial);
 
-    const badge = new Graphics().circle(22, -20, 12).fill(count === 1 ? 0xe0457b : 0x111111);
+    // Người đang đánh có vòng giờ bán kính 41: đẩy số lá ra ngoài vòng để không bị che.
+    const bx = active ? 40 : R * 0.85;
+    const by = active ? -38 : -R * 0.77;
+    const badge = new Graphics()
+      .circle(bx, by, 12)
+      .fill(count === 1 ? 0xb3184f : 0x111111)
+      .stroke({ width: 1.5, color: 0xffffff, alpha: 0.8 });
     c.addChild(badge);
     const countText = new Text({
       text: String(count),
       style: { ...TEXT_STYLE, fontSize: 12, fontWeight: "700" },
     });
     countText.anchor.set(0.5);
-    countText.position.set(22, -20);
+    countText.position.set(bx, by);
     c.addChild(countText);
 
     const tags: string[] = [];
@@ -203,10 +240,17 @@ export class TableScene {
     else if (player && !player.connected) tags.push(t("disconnected"));
     const label = new Text({
       text: this.name(seat) + (tags.length ? `\n${tags.join(" · ")}` : ""),
-      style: { ...TEXT_STYLE, fontSize: 12, align: "center" },
+      style: {
+        ...TEXT_STYLE,
+        fontSize: active ? 14 : 12,
+        fontWeight: active ? "800" : "400",
+        fill: active ? 0xffd166 : 0xf5f3ff,
+        align: "center",
+        dropShadow: { color: 0x000000, alpha: 0.8, blur: 3, distance: 0 },
+      },
     });
     label.anchor.set(0.5, 0);
-    label.position.set(0, 31);
+    label.position.set(0, R + 5);
     c.addChild(label);
 
     if (chaos?.bomb?.holder === seat) {
@@ -488,6 +532,54 @@ export class TableScene {
       for (const tw of done) tw.onDone?.();
     }
     this.drawTimer();
+    this.drawPointer(dt);
+  }
+
+  /**
+   * Sao chổi chỉ lượt: mỗi lần đổi lượt bay từ người vừa đi (theo chiều chơi) về phía người kế,
+   * rồi đứng gần người đó và nhịp nhẹ. Đảo chiều thì sao chổi bay ngược lại.
+   */
+  private drawPointer(dt: number) {
+    const view = this.snap?.view;
+    const tex = getFx("sao-choi");
+    if (!view || view.phase !== "playing" || !tex) {
+      if (this.comet) this.comet.visible = false;
+      return;
+    }
+    if (!this.comet) {
+      this.comet = new Sprite(tex);
+      this.comet.anchor.set(0.85, 0.5);
+      this.pointer.addChild(this.comet);
+    }
+    const n = view.players.length;
+    const to = this.seatPos.get(view.current);
+    const prevSeat = (((view.current - view.direction) % n) + n) % n;
+    const from = this.seatPos.get(prevSeat) ?? { x: this.m.width / 2, y: this.m.centerY };
+    if (!to) return;
+    const key = `${view.current}:${view.direction}`;
+    if (key !== this.cometTurn) {
+      this.cometTurn = key;
+      this.cometAge = 0;
+    }
+    this.cometAge += dt;
+    // Đầu sao chổi dừng ở 78% quãng đường (không che người đang đánh), nhịp 3% quanh đó.
+    const p = easeOutCubic(Math.min(1, this.cometAge / 650)) * 0.78;
+    const wob = this.cometAge > 650 ? Math.sin(this.cometAge / 260) * 0.03 : 0;
+    const k = p + wob;
+    // Đi theo đường cong nhẹ qua giữa bàn cho dễ thấy hướng.
+    const mid = { x: this.m.width / 2, y: this.m.centerY };
+    const qx = (1 - k) * (1 - k) * from.x + 2 * (1 - k) * k * mid.x + k * k * to.x;
+    const qy = (1 - k) * (1 - k) * from.y + 2 * (1 - k) * k * mid.y + k * k * to.y;
+    const dx = 2 * (1 - k) * (mid.x - from.x) + 2 * k * (to.x - mid.x);
+    const dy = 2 * (1 - k) * (mid.y - from.y) + 2 * k * (to.y - mid.y);
+    const c = this.comet;
+    c.visible = true;
+    c.position.set(qx, qy);
+    c.rotation = Math.atan2(dy, dx);
+    const len = Math.min(220, Math.max(120, this.m.width * 0.35));
+    c.width = len;
+    c.height = len * 0.67;
+    c.alpha = 0.85 + Math.sin(this.cometAge / 200) * 0.15;
   }
 
   /** Vòng đếm giờ quanh người đang có lượt (lượt của mình hiện ở dòng trạng thái). */
@@ -498,19 +590,21 @@ export class TableScene {
     if (!view || view.phase !== "playing" || view.current === view.seat) return;
     const pos = this.seatPos.get(view.current);
     if (!pos) return;
+    if (!this.snap!.turnDeadline) return; // ván tập: không tính giờ
     const total = (this.snap!.view.rules.turnSeconds || 15) * 1000;
     const left = Math.max(0, this.snap!.turnDeadline + this.skew - Date.now());
     const frac = Math.min(1, left / total);
-    g.arc(pos.x, pos.y, 30, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
-    g.stroke({ width: 4, color: frac < 0.3 ? 0xe0457b : 0xffd166 });
+    g.arc(pos.x, pos.y, 41, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    g.stroke({ width: 5, color: frac < 0.3 ? 0xe0457b : 0xffd166 });
   }
 
   /** Gỡ khỏi ứng dụng PixiJS dùng chung (ứng dụng được giữ lại cho lần vào bàn sau). */
   destroy() {
+    this.destroyed = true;
     this.tweens = [];
     this.app.ticker.remove(this.onTick);
     this.app.renderer.off("resize", this.onResize);
-    for (const layer of [this.table, this.timerRing, this.fx]) {
+    for (const layer of [this.table, this.pointer, this.timerRing, this.fx]) {
       this.app.stage.removeChild(layer);
       layer.destroy({ children: true });
     }

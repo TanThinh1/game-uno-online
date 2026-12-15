@@ -318,6 +318,27 @@ describe("GameTable máy (bot)", () => {
   });
 });
 
+describe("GameTable ván tập (người mới)", () => {
+  it("ván 1 không tính giờ lượt của người thật; máy vẫn đánh; bắt đầu rồi thì không đổi", () => {
+    const { table, clock, last } = setup(1, 7);
+    table.handle("s0", { t: "setBots", count: 1 });
+    table.handle("s0", { t: "setPractice", on: true });
+    table.handle("s0", { t: "start" });
+    runUntil(clock, () => table.match!.round.current === 0);
+    const snap = last("s0", "view") as SeatSnapshot;
+    expect(snap.turnDeadline).toBe(0);
+    const hand = snap.view.players[0]!.handCount;
+    clock.advance(120_000);
+    const after = last("s0", "view") as SeatSnapshot;
+    expect(table.match!.round.current).toBe(0);
+    expect(after.view.players[0]!.handCount).toBe(hand);
+    expect(table.match!.round.timeouts[0] ?? 0).toBe(0);
+    table.handle("s0", { t: "setPractice", on: false });
+    expect(last("s0", "error")).toMatchObject({ code: "GAME_STARTED" });
+    table.dispose();
+  });
+});
+
 describe("GameTable chế độ Hỗn loạn", () => {
   it("bật Hỗn loạn ép luật; tắt thì trả về mặc định", () => {
     const { table } = setup(2);

@@ -78,6 +78,8 @@ export class GameTable {
   private interruptSeq = -1;
   private windowTimer: { clear(): void } | null = null;
   private turnDeadline = 0;
+  /** Ván tập: ván đầu không tính giờ cho người thật (người mới đang học luật). */
+  private practice = false;
   private hostSessionId: string | null = null;
   private version = 0;
   private botTimer: { clear(): void } | null = null;
@@ -292,6 +294,12 @@ export class GameTable {
         this.setBots(Number(intent.count), level);
         return;
       }
+      case "setPractice": {
+        this.requireHost(sessionId);
+        if (this.match) throw new TableError("GAME_STARTED", "Ván đã bắt đầu");
+        this.practice = !!intent.on;
+        return;
+      }
       case "resume":
         return;
       case "start":
@@ -383,9 +391,15 @@ export class GameTable {
       this.interruptTimer?.clear();
       this.interruptTimer = null;
       this.turnTimer?.clear();
-      const ms = this.turnMs();
-      this.turnDeadline = this.now() + ms;
-      this.turnTimer = this.scheduler.setTimeout(() => this.applySystem({ type: "timeout" }), ms);
+      this.turnTimer = null;
+      if (this.untimedTurn()) {
+        // Ván tập: không có đồng hồ, client hiện "không tính giờ" khi turnDeadline = 0.
+        this.turnDeadline = 0;
+      } else {
+        const ms = this.turnMs();
+        this.turnDeadline = this.now() + ms;
+        this.turnTimer = this.scheduler.setTimeout(() => this.applySystem({ type: "timeout" }), ms);
+      }
     }
     const windowOpened = events.some((e) => e.type === "played") && round.lastCardWindow;
     if (windowOpened) {
@@ -405,6 +419,13 @@ export class GameTable {
     this.broadcastLobby();
     this.scheduleBots();
     if (windowOpened) this.scheduleCatch();
+  }
+
+  /** Lượt không tính giờ: ván đầu của ván tập, tới lượt người thật. */
+  private untimedTurn(): boolean {
+    const match = this.match;
+    if (!this.practice || !match || match.roundNumber !== 1) return false;
+    return this.seats[match.round.current]?.bot === null;
   }
 
   /** Thời gian lượt: Hỗn loạn có Gió Giật 7 giây, cộng 5 giây khi lượt phải chọn. */
