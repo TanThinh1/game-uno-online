@@ -18,13 +18,16 @@ export interface TableMetrics {
   handRows: 1 | 2;
   /** Khoảng cách dọc giữa hai hàng bài (0 khi 1 hàng). */
   rowGap: number;
+  /** Hệ số phóng to ghế, chữ trên bàn: 1 trên điện thoại, to dần theo chiều cao màn máy tính. */
+  ui: number;
 }
 
 /** Màn hẹp hơn mức này coi là điện thoại: tay bài quá 10 lá thì xếp 2 hàng. */
 export const TWO_ROW_MAX_WIDTH = 760;
 
 export function tableMetrics(width: number, height: number, handCount = 0): TableMetrics {
-  const cardW = Math.round(Math.max(52, Math.min(86, width / 6.2, height / 10)));
+  // Máy tính: lá to theo chiều cao màn hình (phỏng vấn trực quan, câu 9), khoảng 190 px cao ở 1080p.
+  const cardW = Math.round(Math.max(52, Math.min(140, width / 6.2, height / 8.2)));
   const cardH = Math.round(cardW * 1.45);
   // Dòng trạng thái, nút và thanh giờ nằm ngay trên tay bài, đáy chỉ chừa lề nhỏ.
   const statusH = 8;
@@ -34,5 +37,6 @@ export function tableMetrics(width: number, height: number, handCount = 0): Tabl
   const handTop = handY - rowGap - cardH / 2 - 14;
   // Giữa vùng đối thủ (trên) và vùng nút (dưới).
   const centerY = Math.round(Math.min(height * 0.47, handTop - 150 - cardH / 2));
-  return { width, height, cardW, cardH, handY, handTop, centerY, statusH, handRows, rowGap };
+  const ui = Math.min(1.7, Math.max(1, cardW / 66));
+  return { width, height, cardW, cardH, handY, handTop, centerY, statusH, handRows, rowGap, ui };
 }

@@ -590,6 +590,7 @@ select {
   border-color: transparent;
 }
 .chaos-strip {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -634,6 +635,28 @@ select {
 }
 .chip.effect {
   border-color: #9be7ff;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chip.effect.open {
+  background: #9be7ff;
+  color: #120c2c;
+}
+.chip-help {
+  position: absolute;
+  top: 100%;
+  left: 10px;
+  right: 10px;
+  z-index: 6;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(18, 12, 44, 0.92);
+  border: 1px solid #9be7ff;
+  font-size: 13px;
+  line-height: 1.35;
 }
 .event-burst {
   position: fixed;
@@ -664,6 +687,10 @@ select {
     transform: scale(1);
     opacity: 1;
   }
+}
+.card-help small {
+  opacity: 0.75;
+  font-size: 12px;
 }
 .card-help {
   position: fixed;

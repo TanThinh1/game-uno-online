@@ -55,6 +55,8 @@ const TEXT_STYLE: TextStyleOptions = {
   fontFamily: "system-ui, sans-serif",
   fill: 0xf5f3ff,
   fontSize: 13,
+  // Quầng tối để chữ đọc rõ trên nền tranh sáng (mây, cầu vồng).
+  dropShadow: { color: 0x0b0820, alpha: 0.95, blur: 4, distance: 0, angle: 0 },
 };
 
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
@@ -150,9 +152,7 @@ export class TableScene {
     this.handPos.clear();
     const { width: W, height: H } = this.m;
 
-    const bg = new Graphics().rect(0, 0, W, H).fill(BG);
-    bg.ellipse(W / 2, this.m.centerY, W * 0.48, this.m.cardH * 1.25).fill(FELT);
-    this.table.addChild(bg);
+    this.renderBackground(W, H);
     if (!this.snap) return;
 
     this.renderOpponents();
@@ -165,14 +165,41 @@ export class TableScene {
   }
 
   /** Đối thủ xếp theo vòng cung phía trên, theo thứ tự ghế sau mình. */
+  /**
+   * Nền tranh vẽ (bầu trời đêm cầu vồng, sân khấu mây viền vàng): phủ kín màn, dời cho tâm sân khấu
+   * trùng đống bài giữa bàn. Chưa tải xong thì vẽ nền màu như cũ.
+   */
+  private renderBackground(W: number, H: number) {
+    const tex = getFx(W / H < 1 ? "ban-doc" : "ban-ngang");
+    if (!tex) {
+      const bg = new Graphics().rect(0, 0, W, H).fill(BG);
+      bg.ellipse(W / 2, this.m.centerY, W * 0.48, this.m.cardH * 1.25).fill(FELT);
+      this.table.addChild(bg);
+      return;
+    }
+    // Tâm sân khấu trong tranh, theo tỉ lệ chiều cao tranh.
+    const stage = W / H < 1 ? 0.53 : 0.52;
+    const s = Math.max(W / tex.width, H / tex.height) * 1.04;
+    const iw = tex.width * s;
+    const ih = tex.height * s;
+    const sp = new Sprite(tex);
+    sp.width = iw;
+    sp.height = ih;
+    sp.x = (W - iw) / 2;
+    sp.y = Math.min(0, Math.max(H - ih, this.m.centerY - stage * ih));
+    this.table.addChild(sp);
+    // Phủ tối nhẹ để lá bài và chữ nổi trên nền.
+    this.table.addChild(new Graphics().rect(0, 0, W, H).fill({ color: 0x0b0820, alpha: 0.22 }));
+  }
+
   private renderOpponents() {
     const view = this.snap!.view;
     const n = view.players.length;
     const others = Array.from({ length: n - 1 }, (_, i) => (view.seat + 1 + i) % n);
-    const { width: W, cardH, centerY } = this.m;
-    const bottom = centerY - cardH / 2 - 56;
-    const top = 58;
-    const rx = W / 2 - 46;
+    const { width: W, cardH, centerY, ui } = this.m;
+    const bottom = centerY - cardH / 2 - 56 * ui;
+    const top = 58 + 20 * (ui - 1);
+    const rx = W / 2 - 46 * ui;
     const ry = Math.max(30, bottom - top);
     const spread = others.length > 1 ? 0.3 : 0;
     others.forEach((seat, i) => {
@@ -192,6 +219,7 @@ export class TableScene {
     const count = view.players[seat]?.handCount ?? 0;
     const c = new Container();
     c.position.set(x, y);
+    c.scale.set(this.m.ui);
     if (player && !player.connected && !player.bot) c.alpha = 0.5;
     const chaos = view.chaos;
     const ghost = chaos?.eliminated.includes(seat) ?? false;
@@ -296,10 +324,10 @@ export class TableScene {
     }
     const pileLabel = new Text({
       text: t("drawPile", { n: view.drawPileCount }),
-      style: { ...TEXT_STYLE, fontSize: 11, fill: 0xc9c3f0 },
+      style: { ...TEXT_STYLE, fontSize: Math.round(12 * this.m.ui), fill: 0xe8e4ff },
     });
     pileLabel.anchor.set(0.5, 0);
-    pileLabel.position.set(this.pilePos.x, centerY + cardH / 2 + 6);
+    pileLabel.position.set(this.pilePos.x, centerY + cardH / 2 + 6 * this.m.ui);
     this.table.addChild(pileLabel);
 
     // Màu hiện tại: vòng sáng quanh lá đỉnh.
@@ -323,10 +351,10 @@ export class TableScene {
     const dir = view.direction === 1 ? t("clockwise") : t("counterClockwise");
     const info = new Text({
       text: t("colorInfo", { color: colorName, dir }),
-      style: { ...TEXT_STYLE, fontSize: 12, fill: 0xc9c3f0 },
+      style: { ...TEXT_STYLE, fontSize: Math.round(13 * this.m.ui), fill: 0xe8e4ff },
     });
     info.anchor.set(0.5, 0);
-    info.position.set(W / 2, centerY + cardH / 2 + 24);
+    info.position.set(W / 2, centerY + cardH / 2 + 24 * this.m.ui);
     this.table.addChild(info);
 
     if (view.pendingPenalty) {
@@ -709,7 +737,7 @@ export class TableScene {
     const total = (this.snap!.view.rules.turnSeconds || 15) * 1000;
     const left = Math.max(0, this.snap!.turnDeadline + this.skew - Date.now());
     const frac = Math.min(1, left / total);
-    g.arc(pos.x, pos.y, 41, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    g.arc(pos.x, pos.y, 41 * this.m.ui, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
     g.stroke({ width: 5, color: frac < 0.3 ? 0xe0457b : 0xffd166 });
   }
 

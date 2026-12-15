@@ -20,6 +20,7 @@ export function TableCanvas({
   useEffect(() => {
     let scene: TableScene | null = null;
     let unsub: (() => void) | null = null;
+    let ro: ResizeObserver | null = null;
     let cancelled = false;
     getPixiApp()
       .then((app) => {
@@ -28,6 +29,10 @@ export function TableCanvas({
         el.appendChild(app.canvas);
         app.resizeTo = el;
         app.resize();
+        // Pixi chỉ nghe sự kiện resize của cửa sổ: khung bàn co lại khi thanh Bão hiện ra
+        // (cửa sổ không đổi) thì phải tự báo, kẻo bài trên tay tràn khỏi đáy màn.
+        ro = new ResizeObserver(() => app.resize());
+        ro.observe(el);
         scene = new TableScene(app, {
           onPlayCard: (id) => playRef.current(id),
           onLongPressCard: (id) => pressRef.current?.(id),
@@ -49,6 +54,7 @@ export function TableCanvas({
       .catch((e: unknown) => console.error("Không khởi tạo được bàn chơi", e));
     return () => {
       cancelled = true;
+      ro?.disconnect();
       unsub?.();
       scene?.destroy();
     };
