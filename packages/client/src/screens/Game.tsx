@@ -90,7 +90,7 @@ export function Game() {
   };
 
   const leader = lobby.scores.reduce((b, s, i) => (s > (lobby.scores[b] ?? 0) ? i : b), 0);
-  const m = tableMetrics(w, h);
+  const m = tableMetrics(w, h, view?.hand.length ?? 0);
   const myTurn = view && view.current === view.seat && view.phase === "playing";
   const secs = secondsLeft(snap, skew);
   const catchTarget = legal.find((a) => a.type === "catchLastCard");
