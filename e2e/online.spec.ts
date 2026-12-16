@@ -10,6 +10,9 @@ const PLAYER = { storageState: "e2e/storage.json", locale: "vi-VN" };
 test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại trang vẫn giữ ghế", async ({
   browser,
 }) => {
+  // Hai trang cùng mở bàn rồi một trang tải lại: trên CI (không GPU, WebGL giả lập chừng 8-10
+  // khung hình/giây) cả bài mất hơn 30 giây mặc định, như các test có bàn khác.
+  test.setTimeout(60_000);
   const errors: string[] = [];
   const lan = await (await browser.newContext(PLAYER)).newPage();
   const minh = await (await browser.newContext(PLAYER)).newPage();
@@ -84,10 +87,11 @@ test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => 
   }).toPass({ timeout: 60_000, intervals: [500] });
   // Theo dõi đúng lá vừa đánh: số lá trên tay có thể đổi vì phạt hay hết giờ ngay sau đó.
   const cardId = await playable.first().getAttribute("data-card-id");
-  await playable.first().dispatchEvent("click");
+  const card = page.locator(`[data-testid="hand-card"][data-card-id="${cardId}"]`);
+  // Bấm đúng lá đã ghi lại (playable.first() có thể đã trỏ sang lá khác khi tay bài đổi).
+  await card.dispatchEvent("click");
   // Lá Đổi màu mở hộp chọn màu sau một nhịp vẽ: đợi hộp hiện thay vì kiểm tra ngay.
   const picker = page.getByRole("dialog", { name: "Chọn màu" });
-  const card = page.locator(`[data-testid="hand-card"][data-card-id="${cardId}"]`);
   await expect(async () => {
     if (await picker.count()) await picker.getByRole("button").first().click();
     await expect(card).toHaveCount(0, { timeout: 1000 });

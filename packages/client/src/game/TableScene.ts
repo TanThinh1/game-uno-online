@@ -163,10 +163,6 @@ export class TableScene {
 
     this.renderOpponents();
     const view = this.snap.view;
-    if (this.isMyTurn()) {
-      // Tới lượt mình: bàn và đối thủ tối đi, đống bài giữa và tay bài vẫn sáng (rọi đèn).
-      this.table.addChild(new Graphics().rect(0, 0, W, H).fill({ color: 0x05030f, alpha: 0.34 }));
-    }
     this.renderCenter();
     if (view.phase === "playing") this.renderHandLight();
     this.renderHand();
@@ -206,9 +202,9 @@ export class TableScene {
     const span = Math.min(W - cardW - 16, Math.max(0, perRow - 1) * cardW * 0.66) + cardW;
     const rx = Math.min(W * 0.62, span / 2 + cardW * 1.1);
     const ry = cardH * 0.9 + rowGap / 2;
-    for (let i = 0; i < 5; i++) {
-      const k = 1 - i * 0.16;
-      g.ellipse(W / 2, cy, rx * k, ry * k).fill({ color: 0xffd166, alpha: 0.09 });
+    for (let i = 0; i < 3; i++) {
+      const k = 1 - i * 0.25;
+      g.ellipse(W / 2, cy, rx * k, ry * k).fill({ color: 0xffd166, alpha: 0.13 });
     }
     light.addChild(g);
     if (mine) {
@@ -258,7 +254,9 @@ export class TableScene {
     sp.y = Math.min(0, Math.max(H - ih, this.m.centerY - stage * ih));
     this.table.addChild(sp);
     // Phủ tối nhẹ để lá bài và chữ nổi trên nền.
-    this.table.addChild(new Graphics().rect(0, 0, W, H).fill({ color: 0x0b0820, alpha: 0.22 }));
+    // Tới lượt mình thì tối hơn (rọi đèn vào tay bài): dùng chung lớp phủ này, không vẽ thêm lớp.
+    const dim = this.isMyTurn() ? 0.5 : 0.22;
+    this.table.addChild(new Graphics().rect(0, 0, W, H).fill({ color: 0x0b0820, alpha: dim }));
   }
 
   private renderOpponents() {
