@@ -493,15 +493,16 @@ input[type="range"] {
   padding-inline: 26px;
   animation: nudge 1s ease-in-out infinite;
 }
+/* Chỉ nhịp quầng sáng, không đổi kích thước: nút không xê dịch dưới ngón tay khi bấm. */
 @keyframes nudge {
   0%,
   100% {
-    transform: scale(1);
     box-shadow: 0 0 0 0 rgb(255 209 102 / 70%);
+    filter: brightness(1);
   }
   50% {
-    transform: scale(1.08);
-    box-shadow: 0 0 22px 6px rgb(255 209 102 / 55%);
+    box-shadow: 0 0 24px 8px rgb(255 209 102 / 60%);
+    filter: brightness(1.15);
   }
 }
 /* Đếm 5-4-3-2-1 to giữa màn ở 5 giây cuối (câu 5). */
