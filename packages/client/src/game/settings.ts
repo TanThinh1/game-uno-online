@@ -11,6 +11,8 @@ export interface Settings {
   musicVolume: number;
   muted: boolean;
   vibrate: boolean;
+  /** Chuông báo tới lượt (phỏng vấn lượt, câu 7: bật sẵn). */
+  turnAlert: boolean;
   /** Đã xem hướng dẫn lần đầu. */
   tutorialDone: boolean;
 }
@@ -29,6 +31,7 @@ function load(): Settings {
     musicVolume: 0.35,
     muted: false,
     vibrate: true,
+    turnAlert: true,
     tutorialDone: false,
   };
   try {
@@ -41,6 +44,7 @@ function load(): Settings {
       musicVolume: clamp01(saved.musicVolume, defaults.musicVolume),
       muted: saved.muted === true,
       vibrate: saved.vibrate !== false,
+      turnAlert: saved.turnAlert !== false,
       tutorialDone: saved.tutorialDone === true,
     };
   } catch {

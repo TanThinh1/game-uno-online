@@ -17,7 +17,8 @@ export type Sfx =
   | "win"
   | "lose"
   | "click"
-  | "turn";
+  | "turn"
+  | "tick";
 
 type Ctx = AudioContext;
 let ctx: Ctx | null = null;
@@ -152,7 +153,13 @@ export function playSfx(name: Sfx) {
       tone(1200, t, 0.03, "sine", 0.25);
       break;
     case "turn":
-      tone(740, t, 0.12, "sine", 0.45);
+      // Chuông báo lượt: ba nốt đi lên, rõ hơn mọi tiếng khác (phỏng vấn lượt, câu 2).
+      if (!useSettings.getState().turnAlert) break;
+      [784, 988, 1319].forEach((f, i) => tone(f, t + i * 0.09, 0.32, "triangle", 0.7));
+      tone(1319, t + 0.27, 0.5, "sine", 0.35);
+      break;
+    case "tick":
+      tone(1500, t, 0.04, "square", 0.18);
       break;
   }
 }

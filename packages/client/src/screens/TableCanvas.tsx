@@ -7,15 +7,19 @@ import { useGame } from "../game/store";
 export function TableCanvas({
   onPlayCard,
   onLongPressCard,
+  onDraw,
 }: {
   onPlayCard: (cardId: number) => void;
   onLongPressCard?: (cardId: number) => void;
+  onDraw?: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const playRef = useRef(onPlayCard);
   playRef.current = onPlayCard;
   const pressRef = useRef(onLongPressCard);
   pressRef.current = onLongPressCard;
+  const drawRef = useRef(onDraw);
+  drawRef.current = onDraw;
 
   useEffect(() => {
     let scene: TableScene | null = null;
@@ -36,6 +40,7 @@ export function TableCanvas({
         scene = new TableScene(app, {
           onPlayCard: (id) => playRef.current(id),
           onLongPressCard: (id) => pressRef.current?.(id),
+          onDraw: () => drawRef.current?.(),
         });
         const sync = () => {
           const s = useGame.getState();

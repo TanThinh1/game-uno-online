@@ -10,6 +10,9 @@ const PLAYER = { storageState: "e2e/storage.json", locale: "vi-VN" };
 test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại trang vẫn giữ ghế", async ({
   browser,
 }) => {
+  // Hai trang cùng mở bàn rồi một trang tải lại: trên CI (không GPU, WebGL giả lập chừng 8-10
+  // khung hình/giây) cả bài mất hơn 30 giây mặc định, như các test có bàn khác.
+  test.setTimeout(60_000);
   const errors: string[] = [];
   const lan = await (await browser.newContext(PLAYER)).newPage();
   const minh = await (await browser.newContext(PLAYER)).newPage();
@@ -40,7 +43,7 @@ test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại t
 
   for (const p of [lan, minh]) {
     await expect(p.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 });
-    await expect(p.locator(".status")).toContainText("Lượt của");
+    await expect(p.locator(".status")).toContainText(/Lượt của|Sắp tới lượt bạn/);
     await expect(hand(p).first()).toBeAttached();
   }
 
@@ -71,9 +74,11 @@ test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => 
     const mine = (await page.locator(".status").textContent())?.startsWith("Lượt của bạn");
     if (mine && (await playable.count()) === 0) {
       const draw = page.getByRole("button", { name: "Rút", exact: true });
-      if (await draw.count()) await draw.click();
       const pass = page.getByRole("button", { name: "Bỏ lượt" });
-      if (await pass.count()) await pass.click();
+      // Rút xong thì để vòng sau xem lá vừa rút có đánh được không; bấm Bỏ lượt ngay trong cùng
+      // vòng sẽ bỏ mất lượt trong khi lá vừa rút đã sáng (test chập chờn trước đây).
+      if (await draw.count()) await draw.click();
+      else if (await pass.count()) await pass.click();
       // Bị phạt (Rút 2, Đổi màu rút 4): chấp nhận để tới lượt sau.
       const accept = page.getByRole("button", { name: /^Chấp nhận/ });
       if (await accept.count()) await accept.click();
@@ -82,10 +87,11 @@ test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => 
   }).toPass({ timeout: 60_000, intervals: [500] });
   // Theo dõi đúng lá vừa đánh: số lá trên tay có thể đổi vì phạt hay hết giờ ngay sau đó.
   const cardId = await playable.first().getAttribute("data-card-id");
-  await playable.first().dispatchEvent("click");
+  const card = page.locator(`[data-testid="hand-card"][data-card-id="${cardId}"]`);
+  // Bấm đúng lá đã ghi lại (playable.first() có thể đã trỏ sang lá khác khi tay bài đổi).
+  await card.dispatchEvent("click");
   // Lá Đổi màu mở hộp chọn màu sau một nhịp vẽ: đợi hộp hiện thay vì kiểm tra ngay.
   const picker = page.getByRole("dialog", { name: "Chọn màu" });
-  const card = page.locator(`[data-testid="hand-card"][data-card-id="${cardId}"]`);
   await expect(async () => {
     if (await picker.count()) await picker.getByRole("button").first().click();
     await expect(card).toHaveCount(0, { timeout: 1000 });
@@ -112,6 +118,6 @@ test("mất mạng vẫn chơi với máy ngay trên máy", async ({ page, conte
   );
   await expect(page.getByText("Chơi trên máy (không cần mạng)")).toBeVisible();
   await expect(hand(page).first()).toBeAttached();
-  await expect(page.locator(".status")).toContainText("Lượt của");
+  await expect(page.locator(".status")).toContainText(/Lượt của|Sắp tới lượt bạn/);
   await context.setOffline(false);
 });

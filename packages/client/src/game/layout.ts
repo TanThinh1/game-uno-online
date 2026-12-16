@@ -25,6 +25,9 @@ export interface TableMetrics {
 /** Màn hẹp hơn mức này coi là điện thoại: tay bài quá 10 lá thì xếp 2 hàng. */
 export const TWO_ROW_MAX_WIDTH = 760;
 
+/** Lá đánh được nhô lên bao nhiêu (theo chiều cao lá) khi tới lượt mình. */
+export const TURN_LIFT = 0.13;
+
 export function tableMetrics(width: number, height: number, handCount = 0): TableMetrics {
   // Máy tính: lá to theo chiều cao màn hình (phỏng vấn trực quan, câu 9), khoảng 190 px cao ở 1080p.
   const cardW = Math.round(Math.max(52, Math.min(140, width / 6.2, height / 8.2)));
@@ -34,9 +37,11 @@ export function tableMetrics(width: number, height: number, handCount = 0): Tabl
   const handRows = handCount > 10 && width < TWO_ROW_MAX_WIDTH ? 2 : 1;
   const rowGap = handRows === 2 ? Math.round(cardH * 0.5) : 0;
   const handY = height - statusH - cardH / 2 - 6;
-  const handTop = handY - rowGap - cardH / 2 - 14;
+  // Chừa chỗ để lá nhô lên khi tới lượt (phỏng vấn lượt, câu 2-3) mà không đè thanh giờ.
+  const handTop = handY - rowGap - cardH / 2 - 14 - Math.round(cardH * TURN_LIFT);
   // Giữa vùng đối thủ (trên) và vùng nút (dưới).
-  const centerY = Math.round(Math.min(height * 0.47, handTop - 150 - cardH / 2));
   const ui = Math.min(1.7, Math.max(1, cardW / 66));
+  // Chừa thêm chỗ cho dòng trạng thái hai dòng (câu nhắc trên tay bài) và chữ to hơn trên máy tính.
+  const centerY = Math.round(Math.min(height * 0.47, handTop - 170 - cardH / 2 - 40 * (ui - 1)));
   return { width, height, cardW, cardH, handY, handTop, centerY, statusH, handRows, rowGap, ui };
 }

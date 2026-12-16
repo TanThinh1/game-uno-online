@@ -10,6 +10,7 @@ import { COLOR_SYMBOL, colorButtonStyle } from "./Art";
 import { cardName } from "../game/cards";
 import { tableMetrics } from "../game/layout";
 import { leaveRoom, send } from "../game/net";
+import { buzz, playSfx } from "../game/audio";
 import { FeedbackButton } from "./Feedback";
 import { secondsLeft, useGame } from "../game/store";
 import { TableCanvas } from "./TableCanvas";
@@ -114,6 +115,41 @@ export function Game() {
     ? Math.max(0, Math.min(1, (snap.turnDeadline + skew - Date.now()) / totalMs))
     : 0;
 
+  // Người kế tiếp theo chiều chơi: báo "Sắp tới lượt bạn" khi người ngay trước đang đánh (câu 6).
+  const nextUp = (() => {
+    if (!view || view.phase !== "playing" || myTurn) return false;
+    const n = view.players.length;
+    let next = view.current;
+    for (let i = 0; i < n; i++) {
+      next = (((next + view.direction) % n) + n) % n;
+      if (!chaos?.eliminated.includes(next)) break;
+    }
+    return next === view.seat;
+  })();
+  // Không có lá đánh được: chỉ thẳng vào Rút hoặc Bỏ lượt (câu 4).
+  const stuck = !!myTurn && !reacting && playable.size === 0;
+  const hint =
+    !myTurn || reacting
+      ? null
+      : penalty
+        ? t("hintPenalty")
+        : playable.size > 0
+          ? has("pass")
+            ? t("hintPlayOrPass")
+            : t("hintPlay")
+          : has("draw")
+            ? t("hintDraw")
+            : has("pass")
+              ? t("hintPass")
+              : null;
+  // 5 giây cuối: đếm 5-4-3-2-1 to giữa màn, kèm tích tắc và rung (câu 5).
+  const countdown = !!myTurn && !reacting && !untimed && secs > 0 && secs <= 5 ? secs : 0;
+  useEffect(() => {
+    if (!countdown) return;
+    playSfx("tick");
+    buzz(countdown <= 2 ? 40 : 20);
+  }, [countdown]);
+
   // Chữ lớn "LƯỢT CỦA BẠN!" mỗi lần tới lượt mình.
   const [turnFlash, setTurnFlash] = useState(0);
   const wasMyTurn = useRef(false);
@@ -148,6 +184,8 @@ export function Game() {
                 : !myTurn
                   ? "wait"
                   : null;
+
+  const showCoach = !!tip && !turnFlash && !seenTips.includes(tip);
 
   return (
     <main className="game">
@@ -194,11 +232,20 @@ export function Game() {
       </p>
 
       <div className="table-wrap" ref={wrapRef}>
-        <TableCanvas onPlayCard={playCard} onLongPressCard={setHelpCard} />
+        <TableCanvas
+          onPlayCard={playCard}
+          onLongPressCard={setHelpCard}
+          onDraw={() => {
+            if (has("draw")) send({ t: "draw" });
+          }}
+        />
 
         <div className="actions" style={{ top: m.handTop - 60 }}>
           {has("draw") && (
-            <button className="btn" onClick={() => send({ t: "draw" })}>
+            <button
+              className={`btn${stuck ? " btn-nudge" : ""}`}
+              onClick={() => send({ t: "draw" })}
+            >
               {t("draw")}
             </button>
           )}
@@ -208,7 +255,10 @@ export function Game() {
             </button>
           )}
           {has("pass") && (
-            <button className="btn" onClick={() => send({ t: "pass" })}>
+            <button
+              className={`btn${stuck && !has("draw") ? " btn-nudge" : ""}`}
+              onClick={() => send({ t: "pass" })}
+            >
               {t("pass")}
             </button>
           )}
@@ -223,8 +273,11 @@ export function Game() {
         </div>
 
         <p
-          className={`status${myTurn ? " mine" : ""}`}
-          style={{ top: m.handTop - 92, visibility: turnFlash ? "hidden" : undefined }}
+          className={`status${myTurn ? " mine" : nextUp ? " soon" : ""}`}
+          style={{
+            top: m.handTop - (hint && !showCoach ? 112 : 92),
+            visibility: turnFlash ? "hidden" : undefined,
+          }}
         >
           {view?.phase !== "playing" || reacting
             ? ""
@@ -232,10 +285,23 @@ export function Game() {
               ? untimed
                 ? t("untimed")
                 : t("secsLeft", { s: secs })
-              : untimed
-                ? t("theirTurnUntimed", { name: name(view.current) })
-                : t("theirTurn", { name: name(view.current), s: secs })}
+              : nextUp
+                ? t("nextUp", { name: name(view.current) })
+                : untimed
+                  ? t("theirTurnUntimed", { name: name(view.current) })
+                  : t("theirTurn", { name: name(view.current), s: secs })}
+          {hint && !showCoach && <span className="turn-hint">{hint}</span>}
         </p>
+        {countdown > 0 && (
+          <div
+            className="countdown"
+            key={countdown}
+            aria-live="assertive"
+            style={{ top: m.centerY - m.cardH * 0.95 }}
+          >
+            {countdown}
+          </div>
+        )}
         {myTurn && !reacting && !untimed && (
           <div className="turn-timer" style={{ top: m.handTop - 8 }} aria-hidden="true">
             <b
@@ -252,7 +318,7 @@ export function Game() {
             <strong>{t("yourTurnBig")}</strong>
           </div>
         )}
-        {tip && !turnFlash && !seenTips.includes(tip) && (
+        {showCoach && tip && (
           <div className="coach" role="note" style={{ bottom: h - m.handTop + 102 }}>
             <p>
               {t(`coach${tip[0]!.toUpperCase()}${tip.slice(1)}` as "coachPlay", {

@@ -2,7 +2,14 @@ import { Application, loadTextures } from "pixi.js";
 
 // Tải tranh bằng luồng phụ (worker) làm Safari báo lỗi "blob:… due to access control checks"
 // khi trang tải lại giữa lúc đang tải tranh. Tranh nhỏ nên giải mã ở luồng chính cũng đủ nhanh.
-if (loadTextures.config) loadTextures.config.preferWorkers = false;
+if (loadTextures.config) {
+  loadTextures.config.preferWorkers = false;
+  // Safari đọc ảnh qua fetch().blob() cũng báo cùng lỗi blob khi tải lại trang: dùng thẻ <img>.
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  if (/^((?!chrome|android|crios|fxios).)*safari/i.test(ua)) {
+    loadTextures.config.preferCreateImageBitmap = false;
+  }
+}
 
 let appPromise: Promise<Application> | null = null;
 

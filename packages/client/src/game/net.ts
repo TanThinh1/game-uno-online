@@ -96,7 +96,7 @@ function attach(room: RoomLike) {
       !!x && x.view.phase === "playing" && x.view.current === x.view.seat;
     if (isMyTurn(snap) && !isMyTurn(current)) {
       playSfx("turn");
-      buzz(30);
+      buzz([70, 50, 70]);
     }
     useGame.setState({ snap, clockSkew: snap ? Date.now() - snap.serverNow : 0 });
   });
