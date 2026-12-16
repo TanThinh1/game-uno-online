@@ -77,6 +77,15 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           />
         </label>
         <label className="setting">
+          <span>{t("turnAlert")}</span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={s.turnAlert}
+            onChange={(e) => updateSettings({ turnAlert: e.target.checked })}
+          />
+        </label>
+        <label className="setting">
           <span>{t("vibrate")}</span>
           <input
             type="checkbox"

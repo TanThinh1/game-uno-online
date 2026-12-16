@@ -469,6 +469,82 @@ input[type="range"] {
 .status.mine {
   color: var(--vang);
   font-weight: 800;
+  font-size: 1.1rem;
+}
+.status.soon {
+  color: var(--khung-sang);
+  font-weight: 700;
+}
+/* Câu nhắc việc cần làm ngay trên tay bài (phỏng vấn lượt, câu 4). */
+.turn-hint {
+  display: block;
+  margin-top: 2px;
+  color: #fff;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+/* Nút cần bấm khi không có lá đánh được: vàng, to và nhịp. */
+.actions .btn.btn-nudge {
+  background: linear-gradient(180deg, var(--khung-sang), var(--khung));
+  color: var(--muc);
+  border-color: #fff4cf;
+  font-size: 1.15rem;
+  font-weight: 900;
+  padding-inline: 26px;
+  animation: nudge 1s ease-in-out infinite;
+}
+@keyframes nudge {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgb(255 209 102 / 70%);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 22px 6px rgb(255 209 102 / 55%);
+  }
+}
+/* Đếm 5-4-3-2-1 to giữa màn ở 5 giây cuối (câu 5). */
+.countdown {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--chu-tieu-de);
+  font-variant-numeric: lining-nums;
+  font-size: clamp(80px, 22vw, 160px);
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  pointer-events: none;
+  z-index: 7;
+  text-shadow:
+    0 0 24px rgb(224 69 123 / 90%),
+    0 4px 0 #8a1240,
+    0 8px 20px rgb(0 0 0 / 70%);
+  animation: countdown 1s ease-out forwards;
+}
+@keyframes countdown {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.3;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .actions .btn.btn-nudge,
+  .countdown {
+    animation: none;
+  }
 }
 /* Thanh giờ ngay trên tay bài, đổi xanh -> vàng -> đỏ. */
 .turn-timer {

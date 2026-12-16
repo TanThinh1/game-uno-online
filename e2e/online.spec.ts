@@ -71,9 +71,11 @@ test("chơi với máy: chạm lá trên tay để đánh", async ({ page }) => 
     const mine = (await page.locator(".status").textContent())?.startsWith("Lượt của bạn");
     if (mine && (await playable.count()) === 0) {
       const draw = page.getByRole("button", { name: "Rút", exact: true });
-      if (await draw.count()) await draw.click();
       const pass = page.getByRole("button", { name: "Bỏ lượt" });
-      if (await pass.count()) await pass.click();
+      // Rút xong thì để vòng sau xem lá vừa rút có đánh được không; bấm Bỏ lượt ngay trong cùng
+      // vòng sẽ bỏ mất lượt trong khi lá vừa rút đã sáng (test chập chờn trước đây).
+      if (await draw.count()) await draw.click();
+      else if (await pass.count()) await pass.click();
       // Bị phạt (Rút 2, Đổi màu rút 4): chấp nhận để tới lượt sau.
       const accept = page.getByRole("button", { name: /^Chấp nhận/ });
       if (await accept.count()) await accept.click();

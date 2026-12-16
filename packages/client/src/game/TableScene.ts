@@ -22,7 +22,7 @@ import {
 } from "./chaos-art";
 import { chaosEventHelp, chaosEventName } from "./i18n";
 import { hexToNumber } from "./cards";
-import { tableMetrics, type TableMetrics } from "./layout";
+import { TURN_LIFT, tableMetrics, type TableMetrics } from "./layout";
 import { getFx, loadFx } from "./fx";
 
 export interface SceneCallbacks {
@@ -30,6 +30,8 @@ export interface SceneCallbacks {
   onPlayCard(cardId: number): void;
   /** Chạm giữ một lá trên tay (xem mô tả lá Hỗn loạn). */
   onLongPressCard?(cardId: number): void;
+  /** Chạm vào bộ rút giữa bàn (khi đang được rút). */
+  onDraw?(): void;
 }
 
 const LONG_PRESS_MS = 500;
@@ -85,6 +87,9 @@ export class TableScene {
   private pilePos: Point = { x: 0, y: 0 };
   private discardPos: Point = { x: 0, y: 0 };
   private tweens: Tween[] = [];
+  /** Vật nhấp nháy theo nhịp (viền lá đánh được, quầng bộ rút): tạo lại mỗi lần vẽ. */
+  private pulses: { obj: Container; base: number; amp: number; bob?: number; y?: number }[] = [];
+  private clock = 0;
 
   constructor(
     private readonly app: Application,
@@ -148,6 +153,7 @@ export class TableScene {
       this.snap?.view.hand.length ?? 0,
     );
     for (const child of this.table.removeChildren()) child.destroy({ children: true });
+    this.pulses = [];
     this.seatPos.clear();
     this.handPos.clear();
     const { width: W, height: H } = this.m;
@@ -156,8 +162,71 @@ export class TableScene {
     if (!this.snap) return;
 
     this.renderOpponents();
+    const view = this.snap.view;
+    if (this.isMyTurn()) {
+      // Tới lượt mình: bàn và đối thủ tối đi, đống bài giữa và tay bài vẫn sáng (rọi đèn).
+      this.table.addChild(new Graphics().rect(0, 0, W, H).fill({ color: 0x05030f, alpha: 0.34 }));
+    }
     this.renderCenter();
+    if (view.phase === "playing") this.renderHandLight();
     this.renderHand();
+  }
+
+  private isMyTurn() {
+    const v = this.snap?.view;
+    return !!v && v.phase === "playing" && v.current === v.seat;
+  }
+
+  /** Người kế tiếp theo chiều chơi (bỏ qua người đã bị loại trong Hỗn loạn). */
+  private nextSeat() {
+    const v = this.snap!.view;
+    const n = v.players.length;
+    let next = v.current;
+    for (let i = 0; i < n; i++) {
+      next = (((next + v.direction) % n) + n) % n;
+      if (!v.chaos?.eliminated.includes(next)) break;
+    }
+    return next;
+  }
+
+  /**
+   * Quầng vàng sau tay bài: sáng rõ và nhịp khi tới lượt mình, sáng nhẹ khi người ngay trước
+   * đang đánh (sắp tới lượt mình).
+   */
+  private renderHandLight() {
+    const view = this.snap!.view;
+    const mine = this.isMyTurn();
+    const soon = !mine && this.nextSeat() === view.seat;
+    if (!mine && !soon) return;
+    const { width: W, cardW, cardH, handY, rowGap, handRows } = this.m;
+    const light = new Container();
+    const g = new Graphics();
+    const cy = handY - rowGap / 2;
+    const perRow = handRows === 2 ? Math.ceil(view.hand.length / 2) : view.hand.length;
+    const span = Math.min(W - cardW - 16, Math.max(0, perRow - 1) * cardW * 0.66) + cardW;
+    const rx = Math.min(W * 0.62, span / 2 + cardW * 1.1);
+    const ry = cardH * 0.9 + rowGap / 2;
+    for (let i = 0; i < 5; i++) {
+      const k = 1 - i * 0.16;
+      g.ellipse(W / 2, cy, rx * k, ry * k).fill({ color: 0xffd166, alpha: 0.09 });
+    }
+    light.addChild(g);
+    if (mine) {
+      // Viền vàng sáng vắt ngang phía trên tay bài.
+      const top = cy - ry * 0.98;
+      const line = new Graphics()
+        .moveTo(W / 2 - rx * 0.9, top + 10)
+        .quadraticCurveTo(W / 2, top - 6, W / 2 + rx * 0.9, top + 10)
+        .stroke({ width: 3, color: 0xffe8a8, alpha: 0.9 });
+      line
+        .moveTo(W / 2 - rx * 0.9, top + 10)
+        .quadraticCurveTo(W / 2, top - 6, W / 2 + rx * 0.9, top + 10)
+        .stroke({ width: 9, color: 0xffd166, alpha: 0.25 });
+      light.addChild(line);
+    }
+    this.table.addChild(light);
+    if (mine) this.pulses.push({ obj: light, base: 0.85, amp: 0.15 });
+    else light.alpha = 0.45;
   }
 
   private name(seat: number) {
@@ -316,11 +385,63 @@ export class TableScene {
     this.discardPos = { x: W / 2 + cardW * 0.75, y: centerY };
 
     // Bộ rút: vài lá úp chồng lên nhau.
-    const layers = Math.min(3, Math.ceil(view.drawPileCount / 20));
+    const canDraw = (this.snap!.legal ?? []).some((a) => a.type === "draw");
+    // Không có lá nào đánh được: bộ rút sáng nhịp, có mũi tên và chữ "Chạm để rút" (câu 4).
+    const drawHint = canDraw && this.isMyTurn() && this.playable().size === 0;
+    if (drawHint) {
+      const glow = new Graphics();
+      for (let i = 0; i < 3; i++) {
+        const pad = 6 + i * 6;
+        glow
+          .roundRect(
+            this.pilePos.x - cardW / 2 - pad,
+            this.pilePos.y - cardH / 2 - pad,
+            cardW + pad * 2,
+            cardH + pad * 2,
+            cardW * 0.16 + pad,
+          )
+          .stroke({ width: 5, color: 0xffd166, alpha: 0.55 - i * 0.16 });
+      }
+      this.table.addChild(glow);
+      this.pulses.push({ obj: glow, base: 0.7, amp: 0.3 });
+    }
+    const layers = Math.max(1, Math.min(3, Math.ceil(view.drawPileCount / 20)));
     for (let i = 0; i < layers; i++) {
       const back = this.cardSprite(null, cardW, cardH);
       back.position.set(this.pilePos.x - i * 2, this.pilePos.y - i * 2);
+      if (canDraw) {
+        back.eventMode = "static";
+        back.cursor = "pointer";
+        back.on("pointertap", () => this.cb.onDraw?.());
+      }
       this.table.addChild(back);
+    }
+    if (drawHint) {
+      const ui = this.m.ui;
+      const arrow = new Container();
+      const a = new Graphics()
+        .poly([-14, -10, 14, -10, 0, 8])
+        .fill(0xffd166)
+        .stroke({ width: 2.5, color: 0x2a1a00, join: "round" });
+      a.rect(-5, -26, 10, 17).fill(0xffd166).stroke({ width: 2.5, color: 0x2a1a00 });
+      const label = new Text({
+        text: t("tapToDraw"),
+        style: {
+          ...TEXT_STYLE,
+          fontSize: Math.round(15 * ui),
+          fontWeight: "900",
+          fill: 0xffd166,
+          stroke: { color: 0x2a1a00, width: 4, join: "round" },
+        },
+      });
+      label.anchor.set(0.5, 1);
+      label.position.set(0, -30);
+      arrow.addChild(a, label);
+      arrow.scale.set(ui);
+      const ay = this.pilePos.y - cardH / 2 - 10 * ui;
+      arrow.position.set(this.pilePos.x, ay);
+      this.table.addChild(arrow);
+      this.pulses.push({ obj: arrow, base: 1, amp: 0, bob: 6 * ui, y: ay });
     }
     const pileLabel = new Text({
       text: t("drawPile", { n: view.drawPileCount }),
@@ -376,7 +497,8 @@ export class TableScene {
     const n = hand.length;
     if (n === 0) return;
     const playable = this.playable();
-    const myTurn = view.current === view.seat;
+    const myTurn = this.isMyTurn();
+    const lift = cardH * TURN_LIFT;
     const maxSpan = W - cardW - 16;
     // Hai hàng: nửa đầu ở hàng sau (cao hơn), nửa sau ở hàng trước, mỗi hàng xoè riêng.
     const back = handRows === 2 ? Math.ceil(n / 2) : n;
@@ -392,12 +514,35 @@ export class TableScene {
       const isSelected = this.selected === card.id;
       const x = startX + k * step;
       const rowY = handRows === 2 && row === 0 ? handY - rowGap : handY;
-      const y = rowY + Math.abs(t) * 14 - (isSelected ? cardH * 0.28 : canPlay ? 8 : 0);
+      // Tới lượt: cả tay nhô lên một chút, lá đánh được nhô cao hẳn (phỏng vấn lượt, câu 2-3).
+      const raise = isSelected
+        ? cardH * 0.28
+        : canPlay
+          ? myTurn
+            ? lift
+            : 8
+          : myTurn
+            ? lift * 0.3
+            : 0;
+      const y = rowY + Math.abs(t) * 14 - raise;
       this.handPos.set(card.id, { x, y, rotation });
       const sprite = this.cardSprite(card, cardW, cardH);
       sprite.position.set(x, y);
       sprite.rotation = rotation;
-      if (!canPlay && (myTurn || playable.size > 0)) sprite.alpha = 0.55;
+      if (!canPlay && (myTurn || playable.size > 0)) {
+        // Lá không đánh được tối hẳn (không trong suốt, để không lẫn với nền tranh).
+        sprite.tint = 0x5a5670;
+      } else if (canPlay) {
+        const ring = new Graphics();
+        const r = cardW * 0.12;
+        // Gốc toạ độ của lá ở góc trên trái (pivot ở tâm).
+        ring
+          .roundRect(-4, -4, cardW + 8, cardH + 8, r + 4)
+          .stroke({ width: 10, color: 0xffd166, alpha: 0.35 });
+        ring.roundRect(-2, -2, cardW + 4, cardH + 4, r + 2).stroke({ width: 3, color: 0xffe8a8 });
+        sprite.addChildAt(ring, 0);
+        this.pulses.push({ obj: ring, base: 0.75, amp: 0.25 });
+      }
       sprite.eventMode = "static";
       sprite.cursor = canPlay ? "pointer" : "default";
       let pressTimer: ReturnType<typeof setTimeout> | null = null;
@@ -673,6 +818,13 @@ export class TableScene {
     if (done.length) {
       this.tweens = this.tweens.filter((tw) => !done.includes(tw));
       for (const tw of done) tw.onDone?.();
+    }
+    this.clock += dt;
+    const wave = Math.sin(this.clock / 260);
+    for (const p of this.pulses) {
+      if (p.obj.destroyed) continue;
+      p.obj.alpha = p.base + p.amp * wave;
+      if (p.bob && p.y !== undefined) p.obj.y = p.y - p.bob * (0.5 + 0.5 * wave);
     }
     this.drawTimer();
     this.drawPointer(dt);
