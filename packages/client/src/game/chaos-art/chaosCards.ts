@@ -481,6 +481,8 @@ function drawArtFace(
 
 /**
  * Ô góc tròn to (câu 5): nền màu lá, viền trắng, chỉ số ở trên, ký hiệu màu ở dưới.
+ * Lá chức năng có ký hiệu tranh vẽ (art/ky-hieu-<loại>.webp) thì hiện huy hiệu tranh trong vòng màu lá;
+ * +2, +4 và lá số giữ chữ.
  * Góc trái trên là ô chính (lá trên tay xếp chồng vẫn thấy), góc phải dưới nhỏ hơn, xoay ngược.
  */
 function drawBadge(
@@ -493,10 +495,38 @@ function drawBadge(
   dark: number,
   flip: boolean,
 ) {
-  const R = w * (flip ? 0.14 : 0.2);
+  const kind = face.type === "number" ? null : face.kind;
+  const iconTex = kind ? getArtTexture(`ky-hieu-${kind}`) : null;
+  // +2, +4 dùng cùng kiểu huy hiệu (nền đêm, vòng màu lá) với chữ vàng.
+  const plus = !iconTex && !!glyph && glyph.startsWith("+");
+  const crest = !!iconTex || plus;
+  const R = w * (flip ? 0.15 : crest ? 0.22 : 0.2);
   const b = new Container();
   const g = new Graphics();
-  if (col === null) {
+  b.addChild(g);
+  if (crest) {
+    // Ký hiệu tranh vẽ (huy hiệu kỳ ảo): tranh tròn trong vòng màu lá, viền vàng.
+    g.circle(0, 0, R).fill(NIGHT_INK);
+    if (iconTex) {
+      const icon = new Sprite(iconTex);
+      icon.anchor.set(0.5);
+      icon.width = icon.height = R * 1.72;
+      b.addChild(icon);
+    }
+    const ring = new Graphics();
+    const rw = R * 0.2;
+    if (col === null) {
+      RAINBOW.forEach((rc, i) => {
+        const a0 = -Math.PI / 2 + (i * Math.PI) / 2;
+        ring.arc(0, 0, R - rw / 2, a0, a0 + Math.PI / 2).stroke({ width: rw, color: rc });
+      });
+    } else {
+      ring.circle(0, 0, R - rw / 2).stroke({ width: rw, color: col });
+    }
+    ring.circle(0, 0, R).stroke({ width: Math.max(1.2, w * 0.014), color: GOLD_LIGHT });
+    ring.circle(0, 0, R - rw).stroke({ width: Math.max(1, w * 0.008), color: GOLD, alpha: 0.9 });
+    b.addChild(ring);
+  } else if (col === null) {
     RAINBOW.forEach((rc, i) => {
       const a0 = -Math.PI / 2 + (i * Math.PI) / 2;
       g.moveTo(0, 0)
@@ -505,12 +535,28 @@ function drawBadge(
         .fill(rc);
     });
     g.circle(0, 0, R * 0.72).fill({ color: NIGHT_INK, alpha: 0.85 });
+    g.circle(0, 0, R).stroke({ width: Math.max(1.5, w * 0.022), color: WHITE });
   } else {
     g.circle(0, 0, R).fill(col);
+    g.circle(0, 0, R).stroke({ width: Math.max(1.5, w * 0.022), color: WHITE });
   }
-  g.circle(0, 0, R).stroke({ width: Math.max(1.5, w * 0.022), color: WHITE });
-  b.addChild(g);
-  if (glyph) {
+  if (iconTex) {
+    // Ký hiệu đã là tranh: không in thêm chữ.
+  } else if (plus && glyph) {
+    const t = new Text({
+      text: glyph,
+      style: {
+        fontFamily: FONT,
+        fontWeight: "900",
+        fontSize: Math.round(R * 0.85),
+        fill: vgrad(GOLD_LIGHT, GOLD),
+        stroke: { color: NIGHT_INK, width: Math.max(2, w * 0.02), join: "round" },
+      },
+    });
+    t.anchor.set(0.5);
+    t.position.set(0, -R * 0.04);
+    b.addChild(t);
+  } else if (glyph) {
     const t = new Text({
       text: glyph,
       style: {
@@ -526,17 +572,23 @@ function drawBadge(
     b.addChild(t);
   } else {
     const icon = new Graphics();
-    drawCardIcon(
-      icon,
-      (face as { kind: string }).kind as ChaosCardKind,
-      R * (col === null ? 0.5 : 0.55),
-    );
+    drawCardIcon(icon, kind as ChaosCardKind, R * (col === null ? 0.5 : 0.55));
     icon.position.set(0, col === null ? 0 : -R * 0.15);
     b.addChild(icon);
   }
   if (col !== null && face.type !== "wild") {
     const mark = new Graphics();
-    symbolShape(mark, COLOR_META[face.color].symbol, 0, R * 0.52, R * 0.2);
+    if (crest) {
+      // Ký hiệu màu (cho người mù màu) nằm trên một chấm nhỏ ở mép dưới huy hiệu.
+      const mr = R * 0.3;
+      mark
+        .circle(0, R * 0.92, mr)
+        .fill(col)
+        .stroke({ width: Math.max(1, w * 0.01), color: GOLD_LIGHT });
+      symbolShape(mark, COLOR_META[face.color].symbol, 0, R * 0.92, mr * 0.55);
+    } else {
+      symbolShape(mark, COLOR_META[face.color].symbol, 0, R * 0.52, R * 0.2);
+    }
     mark.fill(WHITE).stroke({ width: Math.max(1, w * 0.01), color: dark });
     b.addChild(mark);
   }
