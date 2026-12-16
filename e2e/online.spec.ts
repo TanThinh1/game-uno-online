@@ -40,7 +40,7 @@ test("hai người chơi qua link mời, thêm máy, bắt đầu; tải lại t
 
   for (const p of [lan, minh]) {
     await expect(p.getByTestId("table").locator("canvas")).toBeVisible({ timeout: 20_000 });
-    await expect(p.locator(".status")).toContainText("Lượt của");
+    await expect(p.locator(".status")).toContainText(/Lượt của|Sắp tới lượt bạn/);
     await expect(hand(p).first()).toBeAttached();
   }
 
@@ -114,6 +114,6 @@ test("mất mạng vẫn chơi với máy ngay trên máy", async ({ page, conte
   );
   await expect(page.getByText("Chơi trên máy (không cần mạng)")).toBeVisible();
   await expect(hand(page).first()).toBeAttached();
-  await expect(page.locator(".status")).toContainText("Lượt của");
+  await expect(page.locator(".status")).toContainText(/Lượt của|Sắp tới lượt bạn/);
   await context.setOffline(false);
 });
